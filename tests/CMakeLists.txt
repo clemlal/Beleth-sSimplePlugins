@@ -20,6 +20,8 @@ add_test(NAME preset_doc COMMAND beleth_preset_doc --check "${PROJECT_SOURCE_DIR
 
 # Tests never talk to other computers.
 set_tests_properties(all_ network_ host PROPERTIES ENVIRONMENT "BELETH_NETWORK_LOCAL=1")
+# Runs in real time, so nothing else may keep the computer busy meanwhile.
+set_tests_properties(network_ PROPERTIES RUN_SERIAL ON)
 
 if(APPLE AND BELETH_BUILD_PLUGINS)
   add_executable(beleth_test_audio_unit test_audio_unit.mm)

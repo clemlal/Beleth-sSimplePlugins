@@ -60,7 +60,7 @@ std::vector<std::pair<int64_t, int>> starts(const std::vector<Moment>& moments) 
 }  // namespace
 
 TEST(midi_notes_never_hang) {
-    std::mt19937 random(11);
+    Random random(11);
     for (const PluginInfo* plugin : noteEffects())
         for (int round = 0; round < 20; ++round) {
             Rig rig(*plugin);
@@ -103,7 +103,7 @@ TEST(midi_notes_never_hang) {
 }
 
 TEST(midi_all_notes_off_works_at_once) {
-    std::mt19937 random(3);
+    Random random(3);
     for (const PluginInfo* plugin : noteEffects()) {
         if (plugin == &monitor::info()) continue;  // Passes everything on as it is.
         for (int round = 0; round < 20; ++round) {
@@ -144,7 +144,7 @@ TEST(midi_ignores_the_block_size) {
 
 TEST(midi_step_clock_survives_real_hosts) {
     // Song positions arrive rounded, tempo changes, and loops jump back. No step may be lost or doubled.
-    std::mt19937 random(5);
+    Random random(5);
     StepClock clock;
     std::vector<int64_t> played;
     AudioBlock block;

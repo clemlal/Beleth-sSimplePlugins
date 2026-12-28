@@ -43,9 +43,10 @@ private:
     // Every control is linear, so all of them together are one 2x2 matrix.
     void updateMatrix() {
         const float gain = params_.gain(kGain);
-        const float balance = params_.getf(kBalance) * 0.01f;
+        const float balance = params_.getf(kBalance) / 100.0f;
         const float left = gain * std::min(1.0f, 1.0f - balance), right = gain * std::min(1.0f, 1.0f + balance);
-        const float width = params_.getf(kWidth) * 0.01f;
+        // Divided, not multiplied by 0.01f, which is inexact: 100 % must give exactly 1 to leave the sound untouched.
+        const float width = params_.getf(kWidth) / 100.0f;
         const float same = 0.5f * (1.0f + width), other = 0.5f * (1.0f - width);
         const float signLeft = params_.on(kInvertLeft) ? -1.0f : 1.0f,
                     signRight = params_.on(kInvertRight) ? -1.0f : 1.0f;

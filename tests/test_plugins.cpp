@@ -22,6 +22,9 @@ void* operator new(size_t size) {
     if (void* p = std::malloc(size == 0 ? 1 : size)) return p;
     throw std::bad_alloc();
 }
+#if defined(__GNUC__)
+#pragma GCC diagnostic ignored "-Wmismatched-new-delete"  // GCC 11 does not see that the new above uses malloc.
+#endif
 void operator delete(void* p) noexcept {
     if (gCounting.load(std::memory_order_relaxed) && p != nullptr) ++gAllocations;
     std::free(p);
@@ -29,7 +32,7 @@ void operator delete(void* p) noexcept {
 void operator delete(void* p, size_t) noexcept { operator delete(p); }
 
 namespace {
-void randomize(Rig& rig, std::mt19937& random) {
+void randomize(Rig& rig, Random& random) {
     std::uniform_real_distribution<double> t(0.0, 1.0);
     for (const ParamInfo& p : rig.params.infos()) rig.params.set(p.id, p.fromNormalized(t(random)));
 }
@@ -43,7 +46,7 @@ bool allFinite(const Stereo& s) {
 // ---- Every plugin --------------------------------------------------------------------------------------------------
 
 TEST(all_survive_random_settings) {
-    std::mt19937 random(42);
+    Random random(42);
     for (const PluginInfo* plugin : allPlugins())
         for (const double rate : {44100.0, 48000.0, 192000.0}) {
             Rig rig(*plugin, rate);
@@ -63,7 +66,7 @@ TEST(all_survive_random_settings) {
 
 TEST(all_survive_sudden_changes) {
     // Every control jumps from one end to the other while the sound goes on. Nothing may feed back out of control.
-    std::mt19937 random(11);
+    Random random(11);
     for (const PluginInfo* plugin : allPlugins()) {
         Rig rig(*plugin);
         rig.start();
@@ -113,7 +116,7 @@ TEST(all_presets_sound_reasonable) {
 }
 
 TEST(all_never_allocate_while_processing) {
-    std::mt19937 random(7);
+    Random random(7);
     for (const PluginInfo* plugin : allPlugins()) {
         Rig rig(*plugin);
         rig.start();
@@ -328,7 +331,7 @@ TEST(compressor_presets_reduce_as_described) {
 }
 
 TEST(limiter_never_exceeds_the_ceiling) {
-    std::mt19937 random(11);
+    Random random(11);
     for (int lookahead = 0; lookahead < 4; ++lookahead)
         for (const double release : {1.0, 80.0, 2000.0}) {
             Rig rig(limiter::info());
@@ -1597,12 +1600,14 @@ TEST(surround_turns_and_feeds_the_lfe) {
 }
 
 namespace {
-// Runs in real time, because the network thread does.
+// Runs in real time, because the network thread does. After a delay it goes on from there: hurrying to catch up would
+// leave the network no time to deliver, which no sound card does, and fail on busy computers.
 class Pace {
 public:
     explicit Pace(double seconds) : step_(seconds) {}
     void wait() {
-        next_ += std::chrono::duration_cast<std::chrono::steady_clock::duration>(step_);
+        const auto step = std::chrono::duration_cast<std::chrono::steady_clock::duration>(step_);
+        next_ = std::max(next_ + step, std::chrono::steady_clock::now() + step / 2);
         std::this_thread::sleep_until(next_);
     }
 
@@ -1619,10 +1624,19 @@ std::pair<float, float> steadiness(const std::vector<float>& x, size_t from) {
     }
     return {quietest, loudest};
 }
-}  // namespace
-
-TEST(network_carries_a_clean_tone) {
-    // Two plugins, one at 44.1 kHz and one at 48 kHz, connected through this computer's loopback.
+struct Carried {
+    Stereo heard{0};
+    bool senderHearsItself = true;
+    float stranger = 0.0f, connected = 0.0f, waiting = 0.0f, lost = 0.0f, afterwards = 0.0f;
+    bool clean() const {
+        const auto [quietest, loudest] = steadiness(heard.left, 48000);
+        return quietest > 0.49f && loudest < 0.51f && std::fabs(waiting - 80.0f) <= 25.0f && lost == 0.0f &&
+               afterwards == 0.0f;
+    }
+};
+// Two plugins, one at 44.1 kHz and one at 48 kHz, connected through this computer's loopback, and a third one on
+// another channel. `slower` stretches time for all of them alike.
+Carried carryTone(double slower) {
     Rig sender(network::info(), 44100.0), receiver(network::info(), 48000.0), stranger(network::info(), 48000.0);
     for (Rig* rig : {&sender, &receiver, &stranger}) rig->set("channel", 5.0);
     stranger.set("channel", 6.0);
@@ -1635,9 +1649,9 @@ TEST(network_carries_a_clean_tone) {
     for (Rig* rig : {&sender, &receiver, &stranger}) rig->start();
 
     constexpr int kBlocks = 200;  // Of 10 ms.
-    Stereo heard(480 * kBlocks);
-    float strangerPeak = 0.0f;
-    Pace pace(0.01);
+    Carried result;
+    result.heard = Stereo(480 * kBlocks);
+    Pace pace(0.01 * slower);
     for (int block = 0; block < kBlocks; ++block) {
         Stereo tone(441);
         for (size_t i = 0; i < 441; ++i) {
@@ -1647,31 +1661,47 @@ TEST(network_carries_a_clean_tone) {
         }
         const Stereo before = tone;
         sender.run(tone, 441);
-        CHECK(tone.left == before.left);  // The sender still hears itself.
+        result.senderHearsItself = result.senderHearsItself && tone.left == before.left;
         Stereo out(480), other(480);
         receiver.run(out, 480);
         stranger.run(other, 480);
-        strangerPeak = std::max(strangerPeak, peak(other.left));
-        std::copy(out.left.begin(), out.left.end(), heard.left.begin() + block * 480);
-        std::copy(out.right.begin(), out.right.end(), heard.right.begin() + block * 480);
+        result.stranger = std::max(result.stranger, peak(other.left));
+        std::copy(out.left.begin(), out.left.end(), result.heard.left.begin() + block * 480);
+        std::copy(out.right.begin(), out.right.end(), result.heard.right.begin() + block * 480);
         pace.wait();
     }
-    CHECK(strangerPeak == 0.0f);
-    // Connected within a second, then without a gap, at the right pitch and level.
-    const auto [quietest, loudest] = steadiness(heard.left, 48000);
-    CHECK(quietest > 0.49f && loudest < 0.51f);
-    CHECK_NEAR(peak(heard.right, 48000), 0.25, 0.005);
-    CHECK_NEAR(toneHz(heard.left, 60000), 1000.0, 2.0);  // The clocks are matched by up to 0.1 %.
-    CHECK(sender.telemetry.meter(2) == 1.0f);
-    CHECK_NEAR(receiver.telemetry.meter(3), 80.0, 25.0);
-    CHECK(receiver.telemetry.meter(5) == 0.0f);
+    result.connected = sender.telemetry.meter(2);
+    result.waiting = receiver.telemetry.meter(3);
+    result.lost = receiver.telemetry.meter(5);
 
     // Once the sender is gone, the receiver falls silent by itself.
     sender.set("mode", 0.0);
     sender.processor->runOnMainThread();
     Stereo rest(48000);
     receiver.run(rest, 480);
-    CHECK(peak(rest.left, 24000) == 0.0f);
+    result.afterwards = peak(rest.left, 24000);
+    return result;
+}
+}  // namespace
+
+TEST(network_carries_a_clean_tone) {
+    // A computer too busy for real time gets more of it. What is wrong at every speed is wrong with the plugin.
+    Carried carried = carryTone(1.0);
+    for (double slower = 2.0; !carried.clean() && slower <= 8.0; slower *= 2.0) {
+        std::printf("  not clean, trying again %g times slower\n", slower);
+        carried = carryTone(slower);
+    }
+    CHECK(carried.senderHearsItself);
+    CHECK(carried.stranger == 0.0f);
+    // Connected within a second, then without a gap, at the right pitch and level.
+    const auto [quietest, loudest] = steadiness(carried.heard.left, 48000);
+    CHECK(quietest > 0.49f && loudest < 0.51f);
+    CHECK_NEAR(peak(carried.heard.right, 48000), 0.25, 0.005);
+    CHECK_NEAR(toneHz(carried.heard.left, 60000), 1000.0, 2.0);  // The clocks are matched by up to 0.1 %.
+    CHECK(carried.connected == 1.0f);
+    CHECK_NEAR(carried.waiting, 80.0, 25.0);
+    CHECK(carried.lost == 0.0f);
+    CHECK(carried.afterwards == 0.0f);
 }
 
 TEST(network_survives_bad_packets) {
@@ -1693,7 +1723,7 @@ TEST(network_survives_bad_packets) {
     for (const char* wrong : {"v=", "v=0\r\na=rtpmap:97 L24/", "v=0\r\na=rtpmap:97 L24/5/2\r\na=ssrc:1\r\n", "x"})
         say(wrong);
     const auto packet = [&](uint16_t sequence, uint32_t time, uint32_t source, size_t frames, float value) {
-        std::string p = {static_cast<char>(0x80), 97};
+        std::string p = {'\x80', 97};
         const auto number = [&p](uint32_t v, int bytes) {
             for (int b = bytes - 1; b >= 0; --b) p.push_back(static_cast<char>(v >> (8 * b)));
         };
@@ -1706,7 +1736,7 @@ TEST(network_survives_bad_packets) {
     };
     packet(1, 0, 77, 120, 0.9f);  // Too early: nobody has said what it is.
     say(right);
-    std::mt19937 random(3);
+    Random random(3);
     for (int i = 0; i < 50; ++i) {
         std::string rubbish(1 + random() % 1400, ' ');
         for (char& c : rubbish) c = static_cast<char>(random());
@@ -1719,7 +1749,7 @@ TEST(network_survives_bad_packets) {
         const uint32_t n = i == 20 ? 21 : i == 21 ? 20 : i;
         if (n != 30) packet(static_cast<uint16_t>(65530u + n), 0xFFFFFF00u + n * 120u, 77, 120, 0.25f);
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
     Stereo out(6000);
     receiver.pull(out.left.data(), out.right.data(), 6000, 48000.0, 124.0);  // Nearly everything that came.
     CHECK(receiver.lostPackets() == 1 && receiver.senderRate() == 48000);

@@ -89,7 +89,7 @@ int main(int argc, char** argv) {
         PresetBank presets(*plugin, rig.params, "");
         Editor editor(*plugin, rig.params, rig.telemetry, presets, host);
         editor.setPage(page);
-        std::mt19937 random(5);
+        Random random(5);
         float low = 0.0f;
         double phase = 0.0, note = 57.0;
         for (int frame = 0; frame < 260; ++frame) {

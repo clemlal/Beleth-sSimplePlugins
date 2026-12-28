@@ -172,8 +172,21 @@ public:
     static constexpr uint32_t kMaxBlock = 4096;
 };
 
+// The same numbers everywhere. std::mt19937 alone returns them as 64-bit integers on Linux.
+class Random {
+public:
+    using result_type = uint32_t;
+    explicit Random(uint32_t seed) : engine_(seed) {}
+    static constexpr uint32_t min() { return 0; }
+    static constexpr uint32_t max() { return 0xFFFFFFFFu; }
+    uint32_t operator()() { return static_cast<uint32_t>(engine_()); }
+
+private:
+    std::mt19937 engine_;
+};
+
 inline Stereo noise(size_t frames, float amplitude, unsigned seed = 1) {
-    std::mt19937 random(seed);
+    Random random(seed);
     std::uniform_real_distribution<float> sample(-amplitude, amplitude);
     Stereo s(frames);
     for (size_t i = 0; i < frames; ++i) {

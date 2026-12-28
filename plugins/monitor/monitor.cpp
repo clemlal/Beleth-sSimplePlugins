@@ -82,7 +82,7 @@ public:
                               : kind == 0xF0             ? kSystem
                                                          : kPitch;
             if (!context.params.on(filter)) continue;
-            char time[16];
+            char time[32];
             const auto tenths = static_cast<unsigned long>(line->seconds * 1000.0);
             std::snprintf(time, sizeof(time), "%lu:%02lu.%03lu", tenths / 60000, tenths / 1000 % 60, tenths % 1000);
             canvas.text(area.x + 64.0f, y, time, 10.5f, theme::muted, Align::Right);

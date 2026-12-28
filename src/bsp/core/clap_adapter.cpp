@@ -635,7 +635,8 @@ const clap_plugin_note_ports_t Instance::kNotePorts = {
         if (index >= kNotePorts.count(plugin, isInput)) return false;
         std::memset(out, 0, sizeof(*out));
         out->id = 0;  // clap-wrapper takes ids for indices when it sends MIDI from an Audio Unit.
-        out->supported_dialects = CLAP_NOTE_DIALECT_MIDI | (isInput ? CLAP_NOTE_DIALECT_CLAP : 0u);
+        out->supported_dialects = CLAP_NOTE_DIALECT_MIDI;
+        if (isInput) out->supported_dialects |= CLAP_NOTE_DIALECT_CLAP;
         out->preferred_dialect = CLAP_NOTE_DIALECT_MIDI;  // Carries pitch bend.
         copyText(out->name, sizeof(out->name), isInput ? "MIDI in" : "MIDI out");
         return true;
