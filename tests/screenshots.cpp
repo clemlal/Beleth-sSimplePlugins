@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: MIT
+// Draws every plugin window to a PNG, without a display. Used for the documentation and to look at UI changes.
+#include <cstdio>
+#include <string>
+
+#include "bsp/gui/editor.hpp"
+#include "rig.hpp"
+
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#endif
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_STATIC
+#include "stb_image_write.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+using namespace bsp;
+using namespace bsp::testing;
+
+namespace {
+class NoHost final : public EditSink {
+    void beginEdit(uint32_t) override {}
+    void changeParam(uint32_t, double) override {}
+    void endEdit(uint32_t) override {}
+    void fileChosen(const std::string&) override {}
+};
+}  // namespace
+
+int main(int argc, char** argv) {
+    const std::string folder = argc > 1 ? argv[1] : ".";
+    for (const PluginInfo* plugin : allPlugins()) {
+        Rig rig(*plugin);
+        const std::string name = plugin->id.substr(plugin->id.rfind('.') + 1);
+        int page = 0;
+        if (name == "eq") {
+            rig.set("band1_on", 1.0);
+            rig.set("band2_gain", 4.0);
+            rig.set("band4_gain", -5.0);
+            rig.set("band4_q", 1.8);
+            rig.set("band7_gain", 3.0);
+            page = 3;
+        } else if (name == "echo") {
+            rig.set("tap1_feedback", 55.0);
+            rig.set("tap2_on", 1.0);
+            rig.set("tap2_pan", 60.0);
+            rig.set("tap2_level", -6.0);
+        }
+        rig.start();
+        rig.processor->noteOn(57, 0.9f);
+
+        NoHost host;
+        Editor editor(*plugin, rig.params, rig.telemetry, host);
+        editor.setPage(page);
+        std::mt19937 random(5);
+        float low = 0.0f;
+        for (int frame = 0; frame < 260; ++frame) {
+            // Something like a drum loop, so that meters and histories have a shape.
+            Stereo audio = noise(1600, 1.0f, random());
+            for (size_t i = 0; i < audio.size(); ++i) {
+                const float t = static_cast<float>((static_cast<size_t>(frame) * 1600 + i) % 24000) / 24000.0f;
+                low += 0.08f * (audio.left[i] - low);
+                audio.left[i] = audio.right[i] = (2.2f * low + 0.15f * audio.left[i]) * std::exp(-6.0f * t);
+            }
+            rig.run(audio);
+            editor.tick();
+        }
+        Canvas canvas;
+        canvas.resize(editor.width() * 2, editor.height() * 2, 2.0f);
+        editor.paint(canvas);
+        std::vector<unsigned char> rgb;
+        for (int i = 0; i < canvas.width() * canvas.height(); ++i)
+            for (const int shift : {16, 8, 0}) rgb.push_back(static_cast<unsigned char>(canvas.pixels()[i] >> shift));
+        const std::string path = folder + "/" + name + ".png";
+        if (stbi_write_png(path.c_str(), canvas.width(), canvas.height(), 3, rgb.data(), canvas.width() * 3) == 0)
+            return 1;
+        std::printf("%s\n", path.c_str());
+    }
+    return 0;
+}

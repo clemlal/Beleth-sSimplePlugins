@@ -1,0 +1,16 @@
+get_property(plugins GLOBAL PROPERTY BELETH_PLUGINS)
+list(TRANSFORM plugins PREPEND beleth-)
+
+foreach(name test_core test_plugins test_host screenshots benchmark)
+  add_executable(beleth_${name} ${name}.cpp)
+  target_link_libraries(beleth_${name} PRIVATE beleth-core ${plugins} beleth-warnings)
+endforeach()
+target_include_directories(beleth_screenshots SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/stb")
+
+# One CTest entry per group, so `ctest -j` runs them side by side.
+add_test(NAME core COMMAND beleth_test_core)
+foreach(group all_ trim_ gate_ echo_ compressor_ limiter_ eq_ reverb_ multiband_ synth_ convolver_)
+  add_test(NAME ${group} COMMAND beleth_test_plugins ${group})
+endforeach()
+add_test(NAME host COMMAND beleth_test_host)
+add_test(NAME windows_draw COMMAND beleth_screenshots "${CMAKE_CURRENT_BINARY_DIR}")
