@@ -1,0 +1,18 @@
+// Generated from cmake/entry.cpp.in
+#include <clap/clap.h>
+
+#include "bsp/core/clap_adapter.hpp"
+
+namespace bsp::@BELETH_NAMESPACE@ {
+const PluginInfo& info();
+}
+
+extern "C" {
+#if defined(__GNUC__)
+#pragma GCC diagnostic ignored "-Wattributes"
+#endif
+extern const CLAP_EXPORT clap_plugin_entry_t clap_entry;
+const CLAP_EXPORT clap_plugin_entry_t clap_entry = {
+    CLAP_VERSION, [](const char*) { return bsp::entryInit(bsp::@BELETH_NAMESPACE@::info()); }, [] { bsp::entryDeinit(); },
+    [](const char* id) { return bsp::entryGetFactory(id); }};
+}
