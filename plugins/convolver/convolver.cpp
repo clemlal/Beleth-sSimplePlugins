@@ -9,9 +9,11 @@
 #include "bsp/dsp/filters.hpp"
 #include "bsp/dsp/math.hpp"
 #include "bsp/gui/graphs.hpp"
-#include "impulses.hpp"
 
 namespace bsp::convolver {
+
+extern const BuiltInAudio kBuiltIn[];
+extern const size_t kBuiltInCount;
 
 namespace {
 
@@ -20,14 +22,7 @@ constexpr const char* kFileKey = "impulse_file";
 constexpr double kMaxPreDelayMs = 250.0, kMaxSeconds = 15.0;
 
 AudioData loadImpulse(int choice, const std::string& file) {
-    AudioData data;
-    if (choice > 0 && static_cast<size_t>(choice) <= kBuiltInImpulseCount) {
-        const BuiltInImpulse& builtIn = kBuiltInImpulses[choice - 1];
-        loadAudioMemory(builtIn.data, builtIn.size, data, kMaxSeconds);
-    } else if (!file.empty()) {
-        loadAudioFile(file, data, kMaxSeconds);
-    }
-    return data;
+    return loadChosenAudio(kBuiltIn, kBuiltInCount, choice, file, kMaxSeconds);
 }
 
 // Everything the audio thread needs for one impulse response.
@@ -275,9 +270,10 @@ const PluginInfo& info() {
         p.description = "Zero-latency convolution reverb with built-in impulse responses";
         p.fileKey = kFileKey;
         p.fileLabel = "Use your own impulse response";
+        p.fileParam = kImpulse;
         p.features = {CLAP_PLUGIN_FEATURE_AUDIO_EFFECT, CLAP_PLUGIN_FEATURE_REVERB};
         std::vector<std::string> names = {"Your file"};
-        for (size_t i = 0; i < kBuiltInImpulseCount; ++i) names.push_back(kBuiltInImpulses[i].name);
+        for (size_t i = 0; i < kBuiltInCount; ++i) names.push_back(kBuiltIn[i].name);
         p.params = {
             choice(kImpulse, "impulse", "Space", names, 1),
             percent(kLength, "length", "Length", 5.0, 100.0, 100.0),

@@ -12,6 +12,42 @@ function(beleth_embed target input symbol)
   target_sources(${target} PRIVATE "${output}")
 endfunction()
 
+# beleth_embed_audio(<plugin> <folder>)
+#
+# Puts the files listed in <folder>/index.txt into a plugin, as `bsp::<plugin>::kBuiltIn` and `kBuiltInCount`.
+# Each line is `file|name` or `file|name|pitch`, with the pitch as a MIDI key such as 60.05.
+function(beleth_embed_audio plugin folder)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${folder}/index.txt")
+  file(STRINGS "${folder}/index.txt" lines REGEX "^[^#].*[|]")
+  set(declarations "")
+  set(entries "")
+  foreach(line IN LISTS lines)
+    string(REPLACE "|" ";" fields "${line};0")
+    list(GET fields 0 file)
+    list(GET fields 1 name)
+    list(GET fields 2 key)
+    string(MAKE_C_IDENTIFIER "beleth_${plugin}_${file}" symbol)
+    beleth_embed(beleth-${plugin} "${folder}/${file}" ${symbol})
+    file(SIZE "${folder}/${file}" size)
+    string(APPEND declarations "extern const unsigned long long ${symbol}[];\n")
+    string(APPEND entries "    {\"${name}\", reinterpret_cast<const unsigned char*>(${symbol}), ${size}, ${key}},\n")
+  endforeach()
+  list(LENGTH lines count)
+  set(list_file "${CMAKE_CURRENT_BINARY_DIR}/${plugin}_audio.cpp")
+  file(CONFIGURE OUTPUT "${list_file}" @ONLY CONTENT
+"// Generated from index.txt
+#include \"bsp/dsp/audio_file.hpp\"
+
+@declarations@
+namespace bsp::@plugin@ {
+extern const BuiltInAudio kBuiltIn[] = {
+@entries@};
+extern const size_t kBuiltInCount = @count@;
+}  // namespace bsp::@plugin@
+")
+  target_sources(beleth-${plugin} PRIVATE "${list_file}")
+endfunction()
+
 # beleth_add_plugin(<folder> NAME "Beleth Thing" AU_CODE Thng [INSTRUMENT | NOTE_EFFECT | NOTES_IN])
 #
 # Builds plugins/<folder>/<folder>.cpp, which must define `const PluginInfo& bsp::<folder>::info()`, in every format.

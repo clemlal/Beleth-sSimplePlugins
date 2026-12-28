@@ -66,6 +66,7 @@ public:
     void setPage(int page) { page_ = page; }
     void attach(Window* window) { window_ = window; }
     void openPresetMenu();
+    void openFile(const std::string& path);
 
     void paint(Canvas& canvas) override;
     void pointerDown(const Pointer& pointer) override;

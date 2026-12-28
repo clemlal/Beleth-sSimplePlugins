@@ -89,6 +89,16 @@ bool loadAudioFile(const std::string& utf8Path, AudioData& out, double maxSecond
     return !bytes.empty() && loadAudioMemory(bytes.data(), bytes.size(), out, maxSeconds);
 }
 
+AudioData loadChosenAudio(const BuiltInAudio* builtIn, size_t count, int choice, const std::string& file,
+                          double maxSeconds) {
+    AudioData data;
+    if (choice > 0 && static_cast<size_t>(choice) <= count)
+        loadAudioMemory(builtIn[choice - 1].data, builtIn[choice - 1].size, data, maxSeconds);
+    else if (!file.empty())
+        loadAudioFile(file, data, maxSeconds);
+    return data;
+}
+
 AudioData resample(const AudioData& in, double sampleRate) {
     if (in.sampleRate == sampleRate || in.frames() == 0) return in;
     AudioData out;

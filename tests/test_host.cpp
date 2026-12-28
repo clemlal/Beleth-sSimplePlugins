@@ -277,6 +277,32 @@ TEST(window_menus_work) {
     CHECK(presets.current() == static_cast<int>(info.presets.size()));
 }
 
+TEST(window_opens_files) {
+    struct Sink final : EditSink {
+        void beginEdit(uint32_t) override {}
+        void changeParam(uint32_t id, double value) override { params->set(id, value); }
+        void endEdit(uint32_t) override {}
+        void fileChosen(const std::string& path) override { params->setText(key, path); }
+        void presetChanged() override {}
+        ParamStore* params = nullptr;
+        std::string key;
+    } sink;
+    for (const PluginInfo* info : allPlugins()) {
+        if (info->fileKey.empty()) continue;
+        ParamStore params(info->params);
+        Telemetry telemetry;
+        PresetBank presets(*info, params, "");
+        sink.params = &params;
+        sink.key = info->fileKey;
+        Editor editor(*info, params, telemetry, presets, sink);
+        CHECK(params.get(info->fileParam) > 0.0);
+        editor.openFile("/somewhere/sound.wav");
+        // The file is not only remembered: it also becomes the one that plays.
+        CHECK(params.get(info->fileParam) == 0.0 && params.text(info->fileKey) == "/somewhere/sound.wav");
+        CHECK(params.infos()[static_cast<size_t>(params.indexOf(info->fileParam))].choices[0] == "Your file");
+    }
+}
+
 TEST(host_events_are_sample_accurate) {
     Host synth(synth::info());
     synth.plugin->activate(synth.plugin, 48000.0, 1, 512);

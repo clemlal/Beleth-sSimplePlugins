@@ -46,6 +46,7 @@ BELETH_DECLARE(pitch)
 BELETH_DECLARE(spectral)
 BELETH_DECLARE(tune)
 BELETH_DECLARE(vocoder)
+BELETH_DECLARE(sampler)
 
 namespace bsp::testing {
 
@@ -55,7 +56,7 @@ inline std::vector<const PluginInfo*> allPlugins() {
             &notes::info(),   &velocity::info(),  &chord::info(),     &arp::info(),        &note_echo::info(),
             &steps::info(),   &control::info(),   &monitor::info(),   &chorus::info(),     &phaser::info(),
             &tremolo::info(), &saturator::info(), &transient::info(), &tone::info(),       &meter::info(),
-            &pitch::info(),   &spectral::info(),  &tune::info(),      &vocoder::info()};
+            &pitch::info(),   &spectral::info(),  &tune::info(),      &vocoder::info(),    &sampler::info()};
 }
 
 struct Stereo {

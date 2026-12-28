@@ -3,6 +3,7 @@
 #include <clap/plugin-features.h>
 
 #include "bsp/core/plugin.hpp"
+#include "bsp/dsp/envelope.hpp"
 #include "bsp/dsp/math.hpp"
 #include "bsp/dsp/oscillator.hpp"
 #include "bsp/gui/graphs.hpp"
@@ -29,11 +30,10 @@ enum Id : uint32_t {
 };
 
 struct Voice {
-    enum class Stage { Off, Attack, Decay, Release };
-    Stage stage = Stage::Off;
+    Envelope envelope;
     int key = -1;
     uint64_t age = 0;
-    float velocity = 0.0f, envelope = 0.0f;
+    float velocity = 0.0f;
     double phase = 0.0, note = 0.0;
 };
 
@@ -60,24 +60,21 @@ public:
     void noteOn(int key, float velocity) override {
         Voice* chosen = nullptr;
         for (Voice& v : voices_)
-            if (v.stage != Voice::Stage::Off && v.key == key) chosen = &v;
+            if (v.envelope.active() && v.key == key) chosen = &v;
         for (Voice& v : voices_)
-            if (chosen == nullptr && v.stage == Voice::Stage::Off) chosen = &v;
+            if (chosen == nullptr && !v.envelope.active()) chosen = &v;
         if (chosen == nullptr) {
             // Steal the oldest voice, preferring one that is already fading out.
             chosen = &voices_[0];
             for (Voice& v : voices_) {
-                const bool vFading = v.stage == Voice::Stage::Release,
-                           bestFading = chosen->stage == Voice::Stage::Release;
+                const bool vFading = v.envelope.stage() == Envelope::Stage::Release,
+                           bestFading = chosen->envelope.stage() == Envelope::Stage::Release;
                 if (vFading != bestFading ? vFading : v.age < chosen->age) chosen = &v;
             }
         }
         // A reused voice keeps its envelope and phase, so retriggering does not click.
-        if (chosen->stage == Voice::Stage::Off) {
-            chosen->envelope = 0.0f;
-            chosen->phase = 0.0;
-        }
-        chosen->stage = Voice::Stage::Attack;
+        if (!chosen->envelope.active()) chosen->phase = 0.0;
+        chosen->envelope.start();
         chosen->key = key;
         chosen->age = ++clock_;
         chosen->velocity = velocity;
@@ -87,7 +84,7 @@ public:
 
     void noteOff(int key) override {
         for (Voice& v : voices_)
-            if (v.stage != Voice::Stage::Off && (key < 0 || v.key == key)) v.stage = Voice::Stage::Release;
+            if (key < 0 || v.key == key) v.envelope.release();
     }
 
     void pitchBend(float semitones) override { bend_ = semitones; }
@@ -98,36 +95,19 @@ public:
         const float saw = params_.gain(kSaw), square = params_.gain(kSquare);
         const double width = params_.get(kPulseWidth) * 0.01;
         const double tuning = 12.0 * params_.get(kOctave) + 0.01 * params_.get(kTune) + static_cast<double>(bend_);
-        const float attack = static_cast<float>(1.0 / std::max(1.0, params_.get(kAttack) * 0.001 * sampleRate_));
-        // Exponential stages reach about 1% in the time shown.
-        const float decay = smoothingCoefficient(params_.get(kDecay) / 4.6, sampleRate_);
-        const float release = smoothingCoefficient(params_.get(kRelease) / 4.6, sampleRate_);
-        const float sustain = params_.gain(kSustain);
+        const EnvelopeShape shape = EnvelopeShape::make(params_.get(kAttack), params_.get(kDecay),
+                                                        params_.gain(kSustain), params_.get(kRelease), sampleRate_);
         const double glide = 1.0 - std::exp(-static_cast<double>(block.frames) /
                                             std::max(1e-3, params_.get(kGlide) * 0.001 / 4.6 * sampleRate_));
 
         for (Voice& v : voices_) {
-            if (v.stage == Voice::Stage::Off) continue;
+            if (!v.envelope.active()) continue;
             v.note += glide * (v.key - v.note);
             const double step = std::min(0.45, 440.0 * std::exp2((v.note + tuning - 69.0) / 12.0) / sampleRate_);
             const float loudness = v.velocity * v.velocity * 0.25f;
             for (uint32_t i = 0; i < block.frames; ++i) {
-                switch (v.stage) {
-                    case Voice::Stage::Attack:
-                        v.envelope += attack;
-                        if (v.envelope >= 1.0f) {
-                            v.envelope = 1.0f;
-                            v.stage = Voice::Stage::Decay;
-                        }
-                        break;
-                    case Voice::Stage::Decay: v.envelope += decay * (sustain - v.envelope); break;
-                    case Voice::Stage::Release:
-                        v.envelope -= release * v.envelope;
-                        if (v.envelope < 1e-4f) v.stage = Voice::Stage::Off;
-                        break;
-                    case Voice::Stage::Off: break;
-                }
-                if (v.stage == Voice::Stage::Off) break;
+                const float envelope = v.envelope.next(shape);
+                if (!v.envelope.active()) break;
 
                 double sample = 0.0;
                 if (sine > 0.0f) sample += static_cast<double>(sine) * std::sin(2.0 * kPi * v.phase);
@@ -135,7 +115,7 @@ public:
                 if (saw > 0.0f) sample += static_cast<double>(saw) * sawWave(v.phase, step);
                 if (square > 0.0f)  // Without its DC offset.
                     sample += static_cast<double>(square) * (squareWave(v.phase, step, width) - (2.0 * width - 1.0));
-                block.out[0][i] += static_cast<float>(sample) * v.envelope * loudness;
+                block.out[0][i] += static_cast<float>(sample) * envelope * loudness;
                 v.phase += step;
                 if (v.phase >= 1.0) v.phase -= 1.0;
             }

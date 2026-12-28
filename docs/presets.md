@@ -342,3 +342,16 @@ Controls that are not listed stay at their starting value.
 | **Whisper** | Noise takes the place of the voice | Plays Noise, Bands 24, Release 25.0 ms, Consonants 0 % |
 | **Talking synth** | The sidechain plays: route a pad or guitar to it | Plays Sidechain, Bands 24 |
 | **Frozen vowels** | Slow release, so words melt into a pad | Bands 24, Attack 20.0 ms, Release 700 ms, Consonants 0 % |
+
+## Beleth Sampler
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Upright piano** | Short release, like felt dampers falling on the strings | Sound Piano, Release 250 ms, Volume -3.0 dB |
+| **Harp** | Nothing stops the strings: they ring until they fade | Sound Harp, Play to the end On, Volume -3.0 dB |
+| **Marimba** | Every hit rings out, however short the note | Sound Marimba, Play to the end On, Volume -4.0 dB |
+| **Music box** | The glockenspiel, kept soft and short | Sound Glockenspiel, Attack 1.00 ms, Decay 900 ms, Sustain -inf dB, Release 600 ms, Volume -5.0 dB |
+| **Cello section** | Loops with a long fade, so the vibrato never stumbles | Sound Cellos, Loop On, Loop start 35 %, End 85 %, Loop fade 1.20 s, Attack 60.0 ms, Release 450 ms, Volume -10.0 dB |
+| **Soft horns** | Slow in and out, for long held chords | Sound Horn, Loop On, Loop start 35 %, End 85 %, Loop fade 1.00 s, Attack 200 ms, Release 700 ms, Volume -10.0 dB |
+| **Your drum** | Same pitch on every key, always to the end | Sound Your file, Follow the keys Off, Play to the end On, Volume 0.0 dB |
+| **Your bass or lead** | One voice at a time, and the root key is found for you | Sound Your file, Voices 1, Release 60.0 ms |

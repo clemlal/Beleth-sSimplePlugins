@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include <atomic>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <new>
 
 #include "check.hpp"
@@ -67,10 +69,15 @@ TEST(all_presets_sound_reasonable) {
             rig.processor->noteOn(48, 0.8f);
             Stereo audio = source;
             rig.run(audio, 256, &source);
-            const double change = rmsDb(audio.left, 48000) - (plugin->instrument ? -18.0 : rmsDb(source.left, 48000));
-            // One preset has faded away by then, and one is silent on purpose.
-            if (preset.name == "Pluck" || preset.name == "Silent tuner") continue;
-            const bool good = allFinite(audio) && peak(audio.left) < 1.6f && change < 6.0 && change > -14.0;
+            // Plucked and struck notes fade away, so instruments are judged by their first second.
+            const double change = plugin->instrument ? rmsDb(audio.left, 0, 48000) + 18.0
+                                                     : rmsDb(audio.left, 48000) - rmsDb(source.left, 48000);
+            // One is silent on purpose, and some wait for a file.
+            const bool needsFile = std::any_of(preset.settings.begin(), preset.settings.end(),
+                                               [](const Setting& setting) { return setting.text == "Your file"; });
+            if (preset.name == "Silent tuner" || needsFile) continue;
+            const bool good = allFinite(audio) && peak(audio.left) < 1.6f && change < 6.0 &&
+                              change > (plugin->instrument ? -16.0 : -14.0);
             if (!good)
                 std::printf("  %s, %s: %+.1f dB, peak %.2f\n", plugin->name.c_str(), preset.name.c_str(), change,
                             static_cast<double>(peak(audio.left)));
@@ -544,8 +551,6 @@ TEST(convolver_changes_space_without_a_click) {
     rig.processor->runOnMainThread();
     CHECK(!rig.processor->wantsMainThread());
 }
-
-int main(int argc, char** argv) { return check::runAll(argc, argv); }
 
 // Frequency of a clean tone around a moment, in Hz, from the time between its upward zero crossings.
 static double toneHz(const std::vector<float>& x, size_t from, double rate = 48000.0) {
@@ -1053,3 +1058,220 @@ TEST(vocoder_plays_notes_with_the_spectrum_of_the_voice) {
     silent.run(nothing, 256, &carrier);
     CHECK(peak(nothing.left) == 0.0f);
 }
+
+namespace {
+// A recording on disk that goes away with the test.
+class TemporaryWave {
+public:
+    explicit TemporaryWave(const Stereo& sound, uint32_t rate = 48000)
+        : path_((std::filesystem::temp_directory_path() /
+                 ("beleth-test-" + std::to_string(std::random_device()()) + ".wav"))
+                    .string()) {
+        std::ofstream file(path_, std::ios::binary);
+        const auto number = [&file](uint32_t value, int bytes) {
+            for (int i = 0; i < bytes; ++i) file.put(static_cast<char>(value >> (8 * i)));
+        };
+        const auto bytes = static_cast<uint32_t>(sound.size() * 8);
+        file << "RIFF";
+        number(36 + bytes, 4);
+        file << "WAVEfmt ";
+        for (const auto& [value, size] :
+             {std::pair{16u, 4}, {3u, 2}, {2u, 2}, {rate, 4}, {rate * 8, 4}, {8u, 2}, {32u, 2}})
+            number(value, size);
+        file << "data";
+        number(bytes, 4);
+        for (size_t i = 0; i < sound.size(); ++i)
+            for (const float v : {sound.left[i], sound.right[i]}) file.write(reinterpret_cast<const char*>(&v), 4);
+    }
+    ~TemporaryWave() { std::filesystem::remove(path_); }
+    TemporaryWave(const TemporaryWave&) = delete;
+    TemporaryWave& operator=(const TemporaryWave&) = delete;
+
+    // A sampler that plays it at full level.
+    std::unique_ptr<Rig> sampler(std::initializer_list<std::pair<const char*, double>> settings = {}) const {
+        auto rig = std::make_unique<Rig>(sampler::info());
+        rig->params.setText("sample_file", path_);
+        rig->set("sound", 0.0);
+        rig->set("volume", 0.0);
+        for (const auto& [key, value] : settings) rig->set(key, value);
+        rig->start();
+        return rig;
+    }
+
+private:
+    std::string path_;
+};
+
+Stereo listen(Rig& rig, double seconds) {
+    Stereo audio(static_cast<size_t>(seconds * rig.rate));
+    rig.run(audio);
+    return audio;
+}
+
+// Everything except one tone, in dB below it.
+double impurityDb(const std::vector<float>& x, double hz, double rate = 48000.0) {
+    const double tone = toneDb(x, hz, rate);
+    std::vector<float> rest = x;
+    double re = 0.0, im = 0.0;
+    const auto turn = [&](size_t i) { return 2.0 * kPi * hz * static_cast<double>(i) / rate; };
+    const auto whole = static_cast<size_t>(std::floor(static_cast<double>(x.size()) * hz / rate) * rate / hz);
+    for (size_t i = 0; i < whole; ++i) {
+        re += static_cast<double>(x[i]) * std::cos(turn(i));
+        im += static_cast<double>(x[i]) * std::sin(turn(i));
+    }
+    for (size_t i = 0; i < x.size(); ++i)
+        rest[i] -=
+            static_cast<float>(2.0 / static_cast<double>(whole) * (re * std::cos(turn(i)) + im * std::sin(turn(i))));
+    return rmsDb(rest) + 3.01 - tone;
+}
+}  // namespace
+
+TEST(sampler_plays_in_tune_and_clean) {
+    // Middle C, recorded at another sample rate. The root key is found without help.
+    const double middleC = 440.0 * std::exp2(-9.0 / 12.0);
+    const TemporaryWave wave(sine(44100 * 4, middleC, 0.5f, 44100.0), 44100);
+    for (const int key : {36, 60, 61, 69, 84, 96}) {
+        const auto rig = wave.sampler();
+        rig->processor->noteOn(key, 1.0f);
+        listen(*rig, 0.02);
+        const Stereo audio = listen(*rig, 0.4);
+        const double hz = 440.0 * std::exp2((key - 69.0) / 12.0);
+        CHECK_NEAR(toneDb(audio.left, hz, 48000.0), -6.02, 0.05);
+        CHECK(impurityDb(audio.left, hz) < -75.0);
+    }
+    // Following the keys can be turned off, and the wheel and the tuning still work.
+    const auto rig = wave.sampler({{"follow", 0.0}, {"transpose", 7.0}, {"tune", 50.0}});
+    rig->processor->pitchBend(-1.5f);
+    rig->processor->noteOn(90, 1.0f);
+    CHECK_NEAR(1200.0 * std::log2(toneHz(listen(*rig, 0.2).left, 1000) / middleC), 600.0, 0.5);
+}
+
+TEST(sampler_has_no_aliasing) {
+    // 15 kHz, two octaves up, is beyond hearing. Nothing may come back down.
+    const TemporaryWave wave(sine(48000 * 4, 15000.0, 0.5f));
+    for (const auto& [key, wanted] : {std::pair{67, 0.0}, {72, -55.0}, {79, -75.0}, {84, -75.0}, {96, -75.0}}) {
+        const auto rig = wave.sampler({{"root", 60.0}});
+        rig->processor->noteOn(key, 1.0f);
+        listen(*rig, 0.02);
+        const double level = rmsDb(listen(*rig, 0.1).left) + 9.03;
+        if (key == 67) {  // 22.5 kHz still fits, and may be softer.
+            CHECK(level < 0.1);
+            continue;
+        }
+        if (level > wanted) std::printf("  key %d: %.1f dB\n", key, level);
+        CHECK(level < wanted);
+    }
+}
+
+TEST(sampler_sounds_are_in_tune) {
+    const std::vector<std::string>& sounds = sampler::info().params[0].choices;
+    CHECK(sounds.size() >= 7);
+    for (size_t sound = 1; sound < sounds.size(); ++sound) {
+        Rig rig(sampler::info());
+        rig.set("sound", static_cast<double>(sound));
+        rig.start();
+        rig.processor->noteOn(69, 1.0f);
+        listen(rig, 0.1);
+        const Stereo audio = listen(rig, 1.0);
+        // The strongest frequency around A4, by looking closer and closer.
+        double best = 440.0;
+        for (double reach = 40.0; reach > 0.5; reach *= 0.25) {
+            const double middle = best;
+            double loudest = -200.0;
+            for (int look = -8; look <= 8; ++look) {
+                const double cents = 1200.0 * std::log2(middle / 440.0) + reach * look / 8.0;
+                const double hz = 440.0 * std::exp2(cents / 1200.0), db = toneDb(audio.left, hz, 48000.0);
+                if (db <= loudest) continue;
+                loudest = db;
+                best = hz;
+            }
+        }
+        const double cents = 1200.0 * std::log2(best / 440.0);
+        if (std::fabs(cents) > 4.0) std::printf("  %s: %.1f cents\n", sounds[sound].c_str(), cents);
+        CHECK(std::fabs(cents) < 4.0);
+    }
+}
+
+TEST(sampler_loops_without_a_seam) {
+    // A steady tone, with a loop that does not fit its period: the plugin finds a point that does.
+    const TemporaryWave tone(sine(48000, 441.7, 0.5f));
+    const auto rig =
+        tone.sampler({{"root", 60.0}, {"loop", 1.0}, {"loop_start", 41.3}, {"end", 83.7}, {"loop_fade", 20.0}});
+    rig->processor->noteOn(60, 1.0f);
+    const Stereo audio = listen(*rig, 8.0);
+    float quietest = 1.0f, loudest = 0.0f;
+    for (size_t at = 480; at + 480 <= audio.size(); at += 480) {
+        quietest = std::min(quietest, peak(audio.left, at, at + 480));
+        loudest = std::max(loudest, peak(audio.left, at, at + 480));
+    }
+    CHECK(quietest > 0.48f && loudest < 0.51f);
+
+    // Noise is never alike, so a plain fade would dip by 3 dB in the middle.
+    const TemporaryWave hiss(noise(48000 * 2, 0.5f));
+    const auto second = hiss.sampler({{"root", 60.0}, {"loop", 1.0}, {"loop_start", 50.0}, {"loop_fade", 900.0}});
+    second->processor->noteOn(60, 1.0f);
+    listen(*second, 0.9);
+    const double wanted = rmsDb(noise(48000, 0.5f).left);
+    for (int part = 0; part < 20; ++part) CHECK_NEAR(rmsDb(listen(*second, 0.25).left), wanted, 0.5);
+}
+
+TEST(sampler_loop_can_move_while_playing) {
+    const TemporaryWave tone(sine(48000 * 2, 200.0, 0.5f));
+    const auto rig = tone.sampler({{"root", 60.0}, {"loop", 1.0}, {"loop_start", 50.0}, {"loop_fade", 20.0}});
+    rig->processor->noteOn(60, 1.0f);
+    Stereo audio = listen(*rig, 1.8);
+    float jump = 0.0f, before = audio.left.back();
+    for (const auto& [key, value] : {std::pair{"end", 60.0},
+                                     {"loop_start", 20.0},
+                                     {"end", 30.0},
+                                     {"loop_fade", 200.0},
+                                     {"end", 90.0},
+                                     {"loop", 0.0}}) {
+        rig->set(key, value);
+        for (int i = 0; i < 2; ++i) service(*rig);
+        audio = listen(*rig, 0.1);
+        for (const float v : audio.left) {
+            jump = std::max(jump, std::fabs(v - before));
+            before = v;
+        }
+        CHECK(peak(audio.left) > 0.45f);
+    }
+    CHECK(jump < 0.02f);  // The tone itself moves by 0.013 per sample.
+}
+
+TEST(sampler_voices_and_keys) {
+    const TemporaryWave tone(sine(48000 * 2, 441.0, 0.25f));
+    // Three notes at once, then one voice only.
+    for (const auto& [voices, wanted] : {std::pair{16.0, 0.75f}, {1.0, 0.25f}}) {
+        const auto rig = tone.sampler({{"follow", 0.0}, {"voices", voices}});
+        for (const int key : {40, 50, 60}) rig->processor->noteOn(key, 1.0f);
+        listen(*rig, 0.05);
+        CHECK_NEAR(peak(listen(*rig, 0.05).left), wanted, 0.01);
+    }
+    // Outside the range nothing sounds, whichever way round the ends are.
+    const auto ranged = tone.sampler({{"low_key", 72.0}, {"high_key", 48.0}});
+    ranged->processor->noteOn(47, 1.0f);
+    ranged->processor->noteOn(73, 1.0f);
+    CHECK(peak(listen(*ranged, 0.05).left) == 0.0f);
+    ranged->processor->noteOn(60, 1.0f);
+    CHECK(peak(listen(*ranged, 0.05).left) > 0.2f);
+    // Letting go ends a note, unless it plays to the end. Stopping the song always does.
+    for (const bool whole : {false, true}) {
+        const auto rig = tone.sampler({{"whole", whole ? 1.0 : 0.0}, {"root", 60.0}, {"release", 20.0}});
+        rig->processor->noteOn(60, 1.0f);
+        rig->processor->noteOff(60);
+        listen(*rig, 0.1);
+        CHECK((peak(listen(*rig, 0.1).left) > 0.2f) == whole);
+        rig->processor->noteOff(-1);
+        listen(*rig, 0.1);
+        CHECK(peak(listen(*rig, 0.1).left) == 0.0f);
+    }
+    // Half velocity is 12 dB softer, or not at all.
+    for (const auto& [amount, wanted] : {std::pair{100.0, 0.0625f}, {0.0, 0.25f}}) {
+        const auto rig = tone.sampler({{"velocity", amount}});
+        rig->processor->noteOn(69, 0.5f);
+        CHECK_NEAR(peak(listen(*rig, 0.1).left), wanted, 0.005);
+    }
+}
+
+int main(int argc, char** argv) { return check::runAll(argc, argv); }

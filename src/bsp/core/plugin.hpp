@@ -195,6 +195,7 @@ struct PluginInfo {
     // Optional button that loads a file; its path is stored under this text key.
     std::string fileKey;
     std::string fileLabel;
+    uint32_t fileParam = 0;  // The choice whose first value is "Your file". Opening a file selects it.
 
     bool receivesNotes() const { return instrument || noteEffect || notesIn; }
     bool sendsNotes() const { return noteEffect || notesOut; }

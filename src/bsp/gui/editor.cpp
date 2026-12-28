@@ -365,7 +365,7 @@ void Editor::pointerDown(const Pointer& pointer) {
     if (!info_.fileKey.empty() && fileRect().contains(pointer.position)) {
         if (window_ != nullptr)
             window_->chooseFile({info_.fileLabel, "Audio files", {"wav", "flac", "aif", "aiff"}, false, "", ""},
-                                [this](const std::string& path) { edits_.fileChosen(path); });
+                                [this](const std::string& path) { openFile(path); });
         return;
     }
     for (size_t i = 0; i < pages_.size(); ++i)
@@ -402,6 +402,12 @@ void Editor::pointerDown(const Pointer& pointer) {
         dragNormalized_ = p.toNormalized(value);
         edits_.beginEdit(p.id);
     }
+}
+
+void Editor::openFile(const std::string& path) {
+    edits_.fileChosen(path);
+    const int index = params_.indexOf(info_.fileParam);
+    if (index >= 0) editOnce(params_.info(static_cast<size_t>(index)), 0.0);
 }
 
 void Editor::pointerDrag(const Pointer& pointer) {

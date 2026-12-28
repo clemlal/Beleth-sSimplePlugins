@@ -71,6 +71,8 @@ int main(int argc, char** argv) {
         } else if (name == "tune") {
             rig.set("correct", 1.0);
             rig.set("scale", 1.0);
+        } else if (name == "sampler") {
+            rig.load("Cello section");
         } else if (name == "tone") {
             rig.set("on", 1.0);
         }

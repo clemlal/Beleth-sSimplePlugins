@@ -14,11 +14,11 @@ redistribute them, also commercially, as long as you credit the author.
 | `spring.flac` | AKIR Dual Springer no. 08, an emulated spring reverb | Kristoffer Ekstrand (Adventure Kid) | [AKRT](https://www.adventurekid.se/akrt/free-reverb-impulse-responses/) |
 
 **Changes made to the originals:** silence before the sound removed, noise after the tail cut and faded, converted to
-48 kHz, normalised, compressed to FLAC. See `tools/prepare_impulses.py`.
+48 kHz, normalised, compressed to FLAC. See `tools/prepare_audio.py`.
 
 ## Adding one
 
 1. The licence must clearly allow redistribution inside software, including commercial use: CC0, CC BY or public domain.
    "Free to download" is not a licence. NC and ND licences cannot be accepted.
 2. Read the licence on the author's own page, not on a site that re-hosts the file, and link to it here.
-3. Run `tools/prepare_impulses.py`, add the file **at the end** of `index.txt`, and credit it in the table above.
+3. Run `tools/prepare_audio.py`, add the file **at the end** of `index.txt`, and credit it in the table above.

@@ -102,7 +102,7 @@ std::string ParamInfo::format(double value) const {
         case Unit::Beats: return fixed(value, 2) + " beats";
         case Unit::Degrees: return fixed(value, 0) + "\u00b0";
         case Unit::Loudness: return fixed(value, 1) + " LUFS";
-        case Unit::Key: return keyName(static_cast<int>(value));
+        case Unit::Key: return value < 0.0 ? "Automatic" : keyName(static_cast<int>(value));
         case Unit::None: break;
     }
     return fixed(value, isStepped() || max >= 100.0 ? 0 : 2);
@@ -118,6 +118,10 @@ bool ParamInfo::parse(const std::string& text, double& value) const {
     }
     if (isToggle() && (wanted == "on" || wanted == "off")) {
         value = wanted == "on" ? 1.0 : 0.0;
+        return true;
+    }
+    if (unit == Unit::Key && min < 0.0 && wanted == "automatic") {
+        value = -1.0;
         return true;
     }
     if (unit == Unit::Key && !wanted.empty() && wanted[0] >= 'a' && wanted[0] <= 'g') {

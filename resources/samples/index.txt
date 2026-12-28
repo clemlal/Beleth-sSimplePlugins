@@ -1,0 +1,8 @@
+# file | name shown in Beleth Sampler | exact pitch as a MIDI key
+# Sessions store the position in this list: only ever add lines at the end.
+piano.flac|Piano|59.97
+harp.flac|Harp|61.87
+marimba.flac|Marimba|72.04
+glock.flac|Glockenspiel|84.12
+cellos.flac|Cellos|60
+horn.flac|Horn|59.98
