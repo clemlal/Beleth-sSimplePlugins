@@ -6,6 +6,9 @@
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#if !defined(SIO_UDP_CONNRESET)
+#define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
+#endif
 #else
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -60,7 +63,13 @@ UdpSocket::UdpSocket() {
     static const Winsock winsock;
     handle_ = static_cast<intptr_t>(::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP));
     unsigned long on = 1;
-    if (isOpen()) ::ioctlsocket(native(handle_), FIONBIO, &on);
+    if (isOpen()) {
+        ::ioctlsocket(native(handle_), FIONBIO, &on);
+        // Otherwise every packet to somebody who has left comes back as an error, in the way of what others send.
+        BOOL report = FALSE;
+        DWORD size = 0;
+        ::WSAIoctl(native(handle_), SIO_UDP_CONNRESET, &report, sizeof(report), nullptr, 0, &size, nullptr, nullptr);
+    }
 #else
     handle_ = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (isOpen()) {

@@ -215,8 +215,8 @@ private:
                 sent = out->try_push(out, &value.header);
             } else {
                 clap_event_param_gesture_t gesture = {};
-                const uint16_t type =
-                    event.kind == UiEvent::Begin ? CLAP_EVENT_PARAM_GESTURE_BEGIN : CLAP_EVENT_PARAM_GESTURE_END;
+                const auto type = static_cast<uint16_t>(event.kind == UiEvent::Begin ? CLAP_EVENT_PARAM_GESTURE_BEGIN
+                                                                                     : CLAP_EVENT_PARAM_GESTURE_END);
                 gesture.header = {sizeof(gesture), 0, CLAP_CORE_EVENT_SPACE_ID, type, 0};
                 gesture.param_id = event.id;
                 sent = out->try_push(out, &gesture.header);

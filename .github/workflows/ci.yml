@@ -21,7 +21,8 @@ jobs:
       matrix:
         include:
           - { name: macOS, os: macos-latest, options: -G Ninja "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" }
-          - { name: Windows, os: windows-latest, options: '' }
+          # Its warnings fail the last step instead, so that one run shows all of them, and the test results too.
+          - { name: Windows, os: windows-latest, options: -DBELETH_WARNINGS_AS_ERRORS=OFF }
           # The oldest one there is: plugins do not run on systems older than the one that built them.
           - { name: Linux, os: ubuntu-22.04, options: -G Ninja }
     name: ${{ matrix.name }}
@@ -37,9 +38,9 @@ jobs:
         # The last three are for the checks of the finished package.
         run: sudo apt-get update && sudo apt-get install -y libx11-dev xvfb libasound2 libfontconfig1
       - name: Configure
-        run: cmake -B build ${{ matrix.options }} -DCMAKE_BUILD_TYPE=Release -DBELETH_WARNINGS_AS_ERRORS=ON
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBELETH_WARNINGS_AS_ERRORS=ON ${{ matrix.options }}
       - name: Build
-        run: cmake --build build --config Release --parallel
+        run: cmake --build build --config Release --parallel 2>&1 | tee build.log
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure --parallel 4
       - name: Package
@@ -51,6 +52,9 @@ jobs:
           name: Beleth-Simple-Plugins-${{ matrix.name }}
           path: dist/*
           if-no-files-found: error
+      - name: Compiler messages
+        if: runner.os == 'Windows' && !cancelled()
+        run: .github/compiler_messages.sh build.log
 
   sanitizers:
     name: Sanitizers
