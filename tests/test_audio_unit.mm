@@ -124,7 +124,8 @@ TEST(audio_units_open_play_and_list_presets) {
         CHECK(open([gFolder stringByAppendingPathComponent:file], u));
         if (u.unit == nullptr) continue;
 
-        const bool effect = u.description.componentType == kAudioUnitType_Effect;
+        const bool withNotes = u.description.componentType == kAudioUnitType_MusicEffect;
+        const bool effect = withNotes || u.description.componentType == kAudioUnitType_Effect;
         const bool instrument = u.description.componentType == kAudioUnitType_MusicDevice;
         const bool noteEffect = u.description.componentType == kAudioUnitType_MIDIProcessor;
         CHECK(effect || instrument || noteEffect);
@@ -188,7 +189,7 @@ TEST(audio_units_open_play_and_list_presets) {
         }
         if (presets != nullptr) CFRelease(presets);
 
-        if (!effect) u.ok(MusicDeviceMIDIEvent(u.unit, 0x90, 60, 100, 17), "note on");
+        if (!effect || withNotes) u.ok(MusicDeviceMIDIEvent(u.unit, 0x90, 48, 100, 17), "note on");
         float loudest = 0.0f;
         for (int block = 0; block < 100; ++block) {
             const OSStatus status = u.render();
@@ -205,7 +206,7 @@ TEST(audio_units_open_play_and_list_presets) {
             if (answered && u.sent.front().time != 17.0)
                 std::printf("  %s answers at %.0f\n", u.name.c_str(), u.sent.front().time);
             CHECK(answered && u.sent.front().time == 17.0);
-            u.ok(MusicDeviceMIDIEvent(u.unit, 0x80, 60, 0, 0), "note off");
+            u.ok(MusicDeviceMIDIEvent(u.unit, 0x80, 48, 0, 0), "note off");
             for (int block = 0; block < 300; ++block) u.render();
             int sounding = 0;
             for (const Unit::Message& m : u.sent) {

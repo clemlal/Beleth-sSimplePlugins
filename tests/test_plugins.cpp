@@ -75,7 +75,7 @@ TEST(all_presets_sound_reasonable) {
             // One is silent on purpose, and some wait for a file.
             const bool needsFile = std::any_of(preset.settings.begin(), preset.settings.end(),
                                                [](const Setting& setting) { return setting.text == "Your file"; });
-            if (preset.name == "Silent tuner" || needsFile) continue;
+            if (preset.name == "Silent tuner" || preset.name == "Silent, notes only" || needsFile) continue;
             const bool good = allFinite(audio) && peak(audio.left) < 1.6f && change < 6.0 &&
                               change > (plugin->instrument ? -16.0 : -14.0);
             if (!good)
@@ -1356,6 +1356,127 @@ TEST(drums_hats_and_rolls) {
         }
     }
     CHECK(jump < 0.02f);
+}
+
+namespace {
+// A drum pattern from the synthesiser: key, time in seconds and velocity of each hit.
+struct Strike {
+    int key;
+    double time;
+    float velocity;
+};
+Stereo pattern(std::vector<Strike> strikes, double seconds, const char* kit = "Acoustic-like") {
+    Rig rig(drums::info());
+    rig.load(kit);
+    rig.start();
+    std::vector<Rig::Moment> events;
+    for (const Strike& s : strikes)
+        events.push_back({static_cast<int64_t>(s.time * 48000.0),
+                          MidiMessage::noteOn(0, s.key, static_cast<int>(s.velocity * 127.0f))});
+    std::sort(events.begin(), events.end(), [](const auto& a, const auto& b) { return a.time < b.time; });
+    Stereo result(static_cast<size_t>(seconds * 48000.0));
+    size_t at = 0;
+    for (const Rig::Moment& e : events) {
+        Stereo part(static_cast<size_t>(e.time) - at);
+        rig.run(part);
+        std::copy(part.left.begin(), part.left.end(), result.left.begin() + static_cast<std::ptrdiff_t>(at));
+        at = static_cast<size_t>(e.time);
+        rig.processor->midi(e.message);
+    }
+    Stereo part(result.size() - at);
+    rig.run(part);
+    std::copy(part.left.begin(), part.left.end(), result.left.begin() + static_cast<std::ptrdiff_t>(at));
+    result.right = result.left;
+    return result;
+}
+std::vector<Rig::Moment> notesFrom(Rig& rig, Stereo audio, uint32_t blockSize = 256) {
+    std::vector<Rig::Moment> notes;
+    for (size_t at = 0; at < audio.size(); at += blockSize) {
+        Stereo part(std::min<size_t>(blockSize, audio.size() - at));
+        std::copy_n(audio.left.begin() + static_cast<std::ptrdiff_t>(at), part.size(), part.left.begin());
+        std::copy_n(audio.right.begin() + static_cast<std::ptrdiff_t>(at), part.size(), part.right.begin());
+        rig.run(part, blockSize);
+        for (const MidiOut::Event& e : rig.midiOut) notes.push_back({static_cast<int64_t>(at) + e.frame, e.message});
+    }
+    return notes;
+}
+}  // namespace
+
+TEST(trigger_finds_every_hit_once) {
+    // Two bars at 120 with kick, snare, hats on every eighth, and quiet kicks in between.
+    std::vector<Strike> all;
+    std::vector<double> kicks, snares, hats;
+    for (int step = 0; step < 32; ++step) {
+        const double time = 0.05 + step * 0.125;
+        if (step % 8 == 0 || step % 8 == 6 || step == 15) all.push_back({36, time, 0.9f}), kicks.push_back(time);
+        if (step % 8 == 4) all.push_back({38, time, 0.9f}), snares.push_back(time);
+        if (step % 2 == 0) all.push_back({42, time, 0.9f}), hats.push_back(time);
+    }
+    const Stereo audio = pattern(all, 4.2);
+    for (const auto& [preset, key, wanted] : {std::tuple{"Kick", 36, kicks}, {"Snare", 38, snares}}) {
+        Rig rig(trigger::info());
+        rig.load(preset);
+        // In the range of the snare (-7 to -10 dB) this kick clicks at -14 dB and below. The threshold goes in between.
+        if (key == 38) rig.set("threshold", -12.0);
+        rig.start();
+        std::vector<double> found;
+        for (const Rig::Moment& m : notesFrom(rig, audio))
+            if (m.message.isNoteOn()) {
+                CHECK(m.message.data1 == key);
+                found.push_back(static_cast<double>(m.time) / 48000.0);
+            }
+        if (found.size() != wanted.size())
+            std::printf("  %s: %zu notes instead of %zu\n", preset, found.size(), wanted.size());
+        CHECK(found.size() == wanted.size());
+        for (size_t i = 0; i < std::min(found.size(), wanted.size()); ++i)
+            CHECK(found[i] >= wanted[i] && found[i] < wanted[i] + 0.012);
+    }
+    // Alone, hats are found up to sixteenths at 180.
+    std::vector<Strike> fast;
+    for (int step = 0; step < 24; ++step) fast.push_back({42, 0.05 + step * 0.0833, step % 2 == 0 ? 1.0f : 0.7f});
+    Rig rig(trigger::info());
+    rig.load("Hi-hat");
+    rig.start();
+    int on = 0;
+    for (const Rig::Moment& m : notesFrom(rig, pattern(fast, 2.2))) on += m.message.isNoteOn() ? 1 : 0;
+    if (on != 24) std::printf("  %d hats\n", on);
+    CHECK(on == 24);
+}
+
+TEST(trigger_times_and_velocities_are_exact) {
+    // Bursts that start at once: the note comes after the time to find the peak, and ends after its length.
+    const auto burst = [](double db) {
+        Stereo s(48000);
+        const Stereo tone = sine(4800, 1000.0, dbToGain(static_cast<float>(db)));
+        std::copy(tone.left.begin(), tone.left.end(), s.left.begin() + 1000);
+        return s;
+    };
+    for (const auto& [db, velocity] : {std::pair{-3.0, 127}, {0.0, 127}, {-13.5, 79}, {-23.5, 32}, {-25.0, 0}})
+        for (const uint32_t blockSize : {64u, 500u}) {
+            Rig rig(trigger::info());
+            rig.set("channel", 3.0);
+            rig.start();
+            const auto notes = notesFrom(rig, burst(db), blockSize);
+            CHECK(notes.size() == (velocity > 0 ? 2u : 0u));
+            if (notes.size() != 2) continue;
+            CHECK(notes[0].message.isNoteOn() && notes[0].message.channel() == 2 && notes[0].message.data1 == 60);
+            CHECK_NEAR(notes[0].message.data2, velocity, 1.0);
+            CHECK(notes[0].time >= 1096 && notes[0].time < 1096 + 13);  // Within a quarter wave of 1 kHz.
+            CHECK(notes[1].message.isNoteOff() && notes[1].time - notes[0].time == 4800);
+        }
+    // A steady sound is one hit, however long and loud. Silence and the audio path stay as they are.
+    Rig rig(trigger::info());
+    rig.start();
+    const Stereo steady = programme(48000 * 4, -12.0, 0.01, 0.0);
+    int on = 0;
+    for (const Rig::Moment& m : notesFrom(rig, steady)) on += m.message.isNoteOn() ? 1 : 0;
+    if (on != 1) std::printf("  %d notes from steady noise\n", on);
+    CHECK(on == 1);
+    Rig clean(trigger::info());
+    clean.start();
+    Stereo copy = steady;
+    clean.run(copy);
+    CHECK(copy.left == steady.left);
 }
 
 int main(int argc, char** argv) { return check::runAll(argc, argv); }

@@ -90,7 +90,9 @@ bool LevelGraph::tick(GraphContext& context) {
 
 bool HistoryGraph::tick(GraphContext& context) {
     level_[position_] = context.telemetry.meter(0);
-    gain_[position_] = context.telemetry.meter(1);
+    const float second = context.telemetry.meter(1);
+    gain_[position_] = !countsNotes_ ? second : second != count_ ? 1.0f : 0.0f;
+    count_ = second;
     // Stop repainting once a silent graph has scrolled completely clear.
     idle_ = level_[position_] > -90.0f || std::fabs(gain_[position_]) > 0.05f ? 0 : idle_ + 1;
     position_ = (position_ + 1) % kLength;
@@ -111,13 +113,19 @@ void HistoryGraph::paint(Canvas& canvas, Rect area, GraphContext& context) {
     }
     canvas.fillToBase(level, area.bottom(), theme::level.withAlpha(0.35f));
     canvas.polyline(level, theme::level, 1.0f);
-    canvas.polyline(gain, theme::accent, 1.5f);
+    if (countsNotes_) {
+        for (size_t i = 0; i < kLength; ++i)
+            if (gain_[(position_ + i) % kLength] > 0.0f)
+                canvas.fillRect({gain[i].x - 1.0f, area.y, 2.0f, area.h}, theme::accent);
+    } else {
+        canvas.polyline(gain, theme::accent, 1.5f);
+    }
     if (thresholdParam_ >= 0) {
         const float y = scale.y(area, context.params.getf(static_cast<uint32_t>(thresholdParam_)));
         for (float x = area.x; x < area.right(); x += 8.0f) canvas.fillRect({x, y - 0.5f, 4.0f, 1.0f}, theme::warning);
     }
     canvas.text(area.x + 8.0f, area.bottom() - 10.0f, "Level", 10.0f, theme::muted);
-    canvas.text(area.x + 42.0f, area.bottom() - 10.0f, "Gain change", 10.0f, theme::accent);
+    canvas.text(area.x + 42.0f, area.bottom() - 10.0f, countsNotes_ ? "Notes" : "Gain change", 10.0f, theme::accent);
 }
 
 float FrequencyScale::x(Rect area, double hz) {

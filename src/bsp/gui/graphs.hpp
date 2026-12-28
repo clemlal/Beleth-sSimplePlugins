@@ -45,18 +45,21 @@ private:
 
 // Scrolling input level with the gain reduction hanging from the top, and an optional threshold line.
 // Reads meter 0 (detector level, dB) and meter 1 (gain change, dB). With a gain range, the gain change is drawn around
-// the middle, for effects that also turn up.
+// the middle, for effects that also turn up. For audio to MIDI, meter 1 counts notes instead and each one is marked.
 class HistoryGraph final : public Graph {
 public:
+    struct Notes {};
     explicit HistoryGraph(int thresholdParam, float gainRange = 0.0f)
         : thresholdParam_(thresholdParam), gainRange_(gainRange) {}
+    HistoryGraph(int thresholdParam, Notes) : thresholdParam_(thresholdParam), countsNotes_(true) {}
     void paint(Canvas& canvas, Rect area, GraphContext& context) override;
     bool tick(GraphContext& context) override;
 
 private:
     static constexpr size_t kLength = 240;
     int thresholdParam_;
-    float gainRange_;
+    float gainRange_ = 0.0f, count_ = 0.0f;
+    bool countsNotes_ = false;
     std::array<float, kLength> level_ = filled(-120.0f), gain_ = filled(0.0f);
     size_t position_ = 0;
     size_t idle_ = kLength;

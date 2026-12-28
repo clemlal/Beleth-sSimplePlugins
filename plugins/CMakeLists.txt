@@ -29,6 +29,7 @@ beleth_add_plugin(tune NAME "Beleth Tune" AU_CODE Tune)
 beleth_add_plugin(vocoder NAME "Beleth Vocoder" AU_CODE Voco NOTES_IN)
 beleth_add_plugin(sampler NAME "Beleth Sampler" AU_CODE Smpl INSTRUMENT)
 beleth_add_plugin(drums NAME "Beleth Drums" AU_CODE Drum INSTRUMENT)
+beleth_add_plugin(trigger NAME "Beleth Trigger" AU_CODE Trig)
 
 # These carry their recordings inside the binary, so there is nothing to install or lose.
 beleth_embed_audio(convolver "${PROJECT_SOURCE_DIR}/resources/ir")

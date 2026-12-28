@@ -365,3 +365,14 @@ Controls that are not listed stay at their starting value.
 | **Acoustic-like** | Natural lengths and pitches, to write parts for a real kit | Kick Pitch 62.0 Hz, Kick Starts higher by 10.0 st, Kick Falls in 30.0 ms, Kick Decay 260 ms, Kick Click 60 %, Kick Drive 0 %, Snare Pitch 190 Hz, Snare Decay 160 ms, Snare Wires 65 %, Snare Wires colour 3.20 kHz, Snare Wires decay 300 ms, Hats Metal 25 %, Hats Colour 6.00 kHz, Hats Open decay 700 ms, Hats Balance 25, Toms Lowest pitch 85.0 Hz, Toms Low to high 12.0 st, Toms Starts higher by 2.0 st, Toms Decay 550 ms, Toms Left to right 60 %, Cymbal Metal 25 %, Cymbal Decay 3.50 s, Cymbal Balance -25 |
 | **Long bass kick** | The kick is the bass line: tuned to F, with fast tight hats | Kick Pitch 43.6 Hz, Kick Starts higher by 24.0 st, Kick Falls in 45.0 ms, Kick Decay 2.40 s, Kick Click 25 %, Kick Drive 60 %, Snare Pitch 210 Hz, Snare Wires 75 %, Snare Wires colour 5.50 kHz, Clap Decay 180 ms, Hats Metal 70 %, Hats Colour 9.00 kHz, Hats Closed decay 35.0 ms, Hats Open decay 250 ms |
 | **Little rhythm box** | Short, thin and polite, like the first drum machines | Kick Pitch 70.0 Hz, Kick Starts higher by 4.0 st, Kick Falls in 20.0 ms, Kick Decay 180 ms, Kick Click 5 %, Kick Drive 0 %, Snare Pitch 260 Hz, Snare Decay 60.0 ms, Snare Wires 60 %, Snare Wires colour 6.50 kHz, Snare Wires decay 90.0 ms, Clap Decay 90.0 ms, Hats Metal 60 %, Hats Colour 9.50 kHz, Hats Closed decay 25.0 ms, Hats Open decay 140 ms, Toms Lowest pitch 130 Hz, Toms Starts higher by 0.0 st, Toms Decay 220 ms, Cymbal Decay 700 ms, Cymbal Colour 7.00 kHz |
+
+## Beleth Trigger
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Kick** | Hears only the lows, so snare and cymbals are ignored | Key C2, High cut 100 Hz, Threshold -20.0 dB, Shortest gap 90.0 ms, Finds peak in 4.00 ms |
+| **Snare** | Between the kick and the hats | Key D2, Low cut 200 Hz, High cut 4.00 kHz, Threshold -18.0 dB, Shortest gap 60.0 ms, Jumps up by 8.0 dB |
+| **Hi-hat** | Only the highest range, with room for fast patterns | Key F#2, Low cut 7.00 kHz, Threshold -36.0 dB, Shortest gap 45.0 ms, Finds peak in 1.00 ms, Note length 40.0 ms |
+| **Tom** | Waits out the long ring of a drum | Key A2, Low cut 70.0 Hz, High cut 400 Hz, Shortest gap 120 ms, Finds peak in 4.00 ms, Jumps up by 8.0 dB |
+| **Any hit, even level** | Follows only the rhythm: every note is equally loud | Softest 100, Loudest 100 |
+| **Silent, notes only** | Mutes the recording, to replace it with an instrument | Pass the audio Off |

@@ -311,7 +311,7 @@ private:
         collectUiEvents(process.out_events);
         sendMidi(*process.out_events, process.frames_count);
         if (processor_->wantsMainThread()) host_->request_callback(host_);
-        return info_.receivesNotes() ? CLAP_PROCESS_CONTINUE : CLAP_PROCESS_TAIL;
+        return info_.receivesNotes() || info_.sendsNotes() ? CLAP_PROCESS_CONTINUE : CLAP_PROCESS_TAIL;
     }
 
     void sendMidi(const clap_output_events_t& out, uint32_t frames) const {
