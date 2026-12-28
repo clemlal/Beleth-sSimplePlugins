@@ -38,14 +38,16 @@ jobs:
             mkdir "$package/Components"
             find build/plugins -name "*.component" -prune -exec cp -R {} "$package/Components" \;
           fi
-          cp LICENSE THIRD_PARTY.md README.md "$package"
-          cp resources/ir/README.md "$package/IMPULSE_RESPONSES.md"
-          cp third_party/inter/LICENSE.txt "$package/FONT_LICENSE.txt"
+          cp README.md "$package"
+          tools/licences.sh build > "$package/LICENCES.txt"
           cmake -E tar cf "$package.zip" --format=zip "$package"
+          if [ "$RUNNER_OS" = macOS ]; then tools/make_installer.sh build .; fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
-          path: '*.zip'
+          path: |
+            *.zip
+            *.pkg
 
   publish:
     needs: package
@@ -56,6 +58,6 @@ jobs:
         with:
           merge-multiple: true
           path: packages
-      - run: gh release create "$GITHUB_REF_NAME" packages/*.zip --draft --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md."
+      - run: gh release create "$GITHUB_REF_NAME" packages/* --draft --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md."
         env:
           GH_TOKEN: ${{ github.token }}

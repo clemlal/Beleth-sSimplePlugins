@@ -76,7 +76,7 @@ packets or the sound stutters, raise the buffer. DAWs do not compensate this del
   Local Network.
 - Windows asks whether the DAW may pass the firewall. Allow private networks.
 - Some Wi-Fi access points block multicast.
-- Hosts that run plugins in a sandbox, such as GarageBand, may not let them use the network at all.
+- A host that runs plugins in a sandbox may not let them use the network at all.
 
 ## For tests
 

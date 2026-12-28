@@ -17,6 +17,7 @@ This project follows [Semantic Versioning](https://semver.org). Until 1.0, param
 - Trigger, which turns hits into MIDI notes.
 - Surround, up to 7.1.4. The plugin follows the speaker layout of its track.
 - Network, which sends audio between computers on a local network.
+- An installer for macOS.
 - Note output to the DAW, and the song position for plugins that follow it.
 - A test that opens the finished Audio Units.
 

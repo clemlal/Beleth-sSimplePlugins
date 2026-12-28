@@ -96,13 +96,19 @@ AAX format, whose plugins must be signed with a commercial tool, so it is not su
 
 ## Installing
 
-Copy the plugins to the folder for their format, then rescan in your DAW.
+**On macOS**, open the installer, `Beleth-Simple-Plugins-….pkg`. It puts the plugins in your own account and nothing else
+on your computer. If macOS refuses to open a downloaded one, because it is not signed yet, allow it in System Settings,
+Privacy & Security.
+
+**On Windows and Linux**, or to do it by hand, copy the plugins to the folder for their format. Then rescan in your DAW.
 
 | | CLAP | VST3 | Audio Unit |
 | --- | --- | --- | --- |
 | macOS | `~/Library/Audio/Plug-Ins/CLAP` | `~/Library/Audio/Plug-Ins/VST3` | `~/Library/Audio/Plug-Ins/Components` |
 | Windows | `C:\Program Files\Common Files\CLAP` | `C:\Program Files\Common Files\VST3` | |
 | Linux | `~/.clap` | `~/.vst3` | |
+
+To remove them, delete the files that start with "Beleth" from those folders.
 
 ## Using them
 
@@ -121,7 +127,7 @@ Every plugin comes with a few presets for common jobs, each with a line saying w
 ### MIDI plugins in your DAW
 
 - **REAPER, Bitwig**: put them in front of the instrument, on the same track. Audio passes through them.
-- **Logic, GarageBand**: use the Audio Unit in the MIDI effect slot of the instrument track.
+- **Logic**: use the Audio Unit in the MIDI effect slot of the instrument track. GarageBand has no such slot.
 - **Ableton Live, Cubase, Studio One**: these only take VST3 plugins with MIDI output as instruments. Load the MIDI plugin
   on one track and the instrument on another, then choose the first track as the MIDI input of the second.
 
@@ -134,6 +140,9 @@ Two audio effects use notes as well. **Trigger** sends them: choose its track as
 track it still pans, between the two speakers you have.
 
 ### In Ableton Live
+
+In Settings, Plug-Ins, turn on Audio Units v2 and the VST3 system folders, then click Rescan. If the VST3 versions do not
+show up, choose `~/Library/Audio/Plug-Ins/VST3` as the VST3 custom folder. The MIDI plugins only appear as VST3.
 
 Live opens plugin windows separately and never draws them in the device chain. Its own panel does show every control of
 these plugins as a slider: press the triangle in the device's title bar. From there you can map them to macros in a rack.
@@ -151,6 +160,15 @@ ctest --preset release
 
 The plugins end up in `~/.cache/beleth-simple-plugins/release/plugins`. Builds stay out of the source folder on purpose:
 iCloud and similar services add hidden data to plugin bundles, and macOS then refuses to sign them.
+
+To make the macOS installer from a finished build, for the processor of your own Mac:
+
+```sh
+tools/make_installer.sh ~/.cache/beleth-simple-plugins/release
+```
+
+It ends up in `dist`. For a version that runs on every Mac, configure with
+`cmake --preset release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"` first.
 
 ## Contributing
 
