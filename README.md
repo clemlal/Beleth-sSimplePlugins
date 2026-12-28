@@ -55,6 +55,18 @@ Copy the plugins to the folder for their format, then rescan in your DAW.
 - The **mouse wheel** works everywhere. On the EQ curve it changes the width of the selected band.
 - Drag the corner of the window to make everything bigger.
 
+- **Presets**: click the name at the top for the list, or its arrows to step through it. **Save** keeps your own.
+
+![The preset list](docs/images/presets.png)
+
+Every plugin comes with a few presets for common jobs, each with a line saying when to use it. The
+[preset page](docs/presets.md) lists them all with their settings.
+
+### In Ableton Live
+
+Live opens plugin windows separately and never draws them in the device chain. Its own panel does show every control of
+these plugins as a slider: press the triangle in the device's title bar. From there you can map them to macros in a rack.
+
 ## Building
 
 You need CMake 3.24 or later, Ninja and a C++20 compiler. On macOS: `brew install cmake ninja`. On Debian or Ubuntu:
