@@ -1,0 +1,8 @@
+# file | name shown in Beleth Convolver
+# Sessions store the position in this list: only ever add lines at the end.
+drawing-room.flac|Drawing room
+club-hall.flac|Club hall
+church.flac|Church
+covered-dock.flac|Covered dock
+air-raid-shelter.flac|Air raid shelter
+spring.flac|Spring
