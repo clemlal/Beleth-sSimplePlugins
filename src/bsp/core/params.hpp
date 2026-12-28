@@ -3,6 +3,7 @@
 #pragma once
 
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -12,7 +13,7 @@
 
 namespace bsp {
 
-enum class Unit { None, Decibel, Hertz, Milliseconds, Seconds, Percent, Ratio, Semitones, Cents, Beats };
+enum class Unit { None, Decibel, Hertz, Milliseconds, Seconds, Percent, Ratio, Semitones, Cents, Beats, Key };
 enum class Scale { Linear, Log, Stepped };
 
 struct ParamInfo {
@@ -52,6 +53,11 @@ ParamInfo linear(uint32_t id, const char* key, const char* name, double min, dou
 ParamInfo logarithmic(uint32_t id, const char* key, const char* name, double min, double max, double def, Unit unit);
 ParamInfo toggle(uint32_t id, const char* key, const char* name, bool def);
 ParamInfo choice(uint32_t id, const char* key, const char* name, std::vector<std::string> choices, int def);
+// A whole number, such as a count or a distance in semitones.
+ParamInfo integer(uint32_t id, const char* key, const char* name, int min, int max, int def, Unit unit = Unit::None);
+// A MIDI key, shown by its name. Middle C is C4.
+ParamInfo keyNumber(uint32_t id, const char* key, const char* name, int def);
+std::string keyName(int key);
 ParamInfo onPage(const std::string& page, ParamInfo param);
 
 // Values are plain units (dB, Hz, ms...). Reads and writes are safe from any thread.
@@ -67,7 +73,7 @@ public:
 
     double get(uint32_t id) const;
     float getf(uint32_t id) const { return static_cast<float>(get(id)); }
-    int geti(uint32_t id) const { return static_cast<int>(get(id) + 0.5); }
+    int geti(uint32_t id) const { return static_cast<int>(std::lround(get(id))); }
     bool on(uint32_t id) const { return get(id) >= 0.5; }
     // Decibel parameter as a linear gain. Honours minIsSilence.
     float gain(uint32_t id) const;

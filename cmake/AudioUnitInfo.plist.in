@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleExecutable</key>
+  <string>@ARG_NAME@</string>
+  <key>CFBundleIdentifier</key>
+  <string>beleth.simpleplugins.@id@.auv2</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>@ARG_NAME@</string>
+  <key>CFBundlePackageType</key>
+  <string>BNDL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@PROJECT_VERSION@</string>
+  <key>CFBundleSignature</key>
+  <string>????</string>
+  <key>CFBundleVersion</key>
+  <string>@PROJECT_VERSION@</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>AudioComponents</key>
+  <array>
+    <dict>
+      <key>name</key>
+      <string>Beleth: @ARG_NAME@</string>
+      <key>description</key>
+      <string>@ARG_NAME@</string>
+      <key>factoryFunction</key>
+      <string>wrapAsAUV2_inst0Factory</string>
+      <key>manufacturer</key>
+      <string>Blth</string>
+      <key>subtype</key>
+      <string>@ARG_AU_CODE@</string>
+      <key>type</key>
+      <string>@au_type@</string>
+      <key>version</key>
+      <integer>@au_version@</integer>
+      <key>sandboxSafe</key>
+      <true/>
+      <key>resourceUsage</key>
+      <dict>
+        <!-- Presets live in the user's Library folder. -->
+        <key>temporary-exception.files.all.read-write</key>
+        <true/>
+      </dict>
+    </dict>
+  </array>
+</dict>
+</plist>

@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "bsp/core/midi.hpp"
 #include "bsp/core/params.hpp"
 
 namespace bsp {
@@ -25,6 +26,8 @@ struct AudioBlock {
     float* out[2] = {nullptr, nullptr};
     uint32_t frames = 0;
     double tempo = 120.0;
+    bool playing = false;
+    double beat = 0.0;  // Position in the song in quarter notes, when it is playing.
 };
 
 // Values going from the audio thread to the window. Losing one is harmless.
@@ -50,6 +53,44 @@ public:
             destination[i] = scope_[(end - count + i) & (kScopeSize - 1)].load(std::memory_order_relaxed);
     }
 
+    // The keys that are down, for the keyboard that MIDI plugins draw.
+    enum KeySide { Input, Output };
+    void setKey(KeySide side, int key, bool down) {
+        std::atomic<uint64_t>& word = keys_[static_cast<size_t>(side * 2 + (key >> 6))];
+        const uint64_t bit = uint64_t{1} << (key & 63);
+        if (down)
+            word.fetch_or(bit, std::memory_order_relaxed);
+        else
+            word.fetch_and(~bit, std::memory_order_relaxed);
+    }
+    bool key(KeySide side, int key) const {
+        return (keys_[static_cast<size_t>(side * 2 + (key >> 6))].load(std::memory_order_relaxed) >> (key & 63)) & 1u;
+    }
+    uint64_t keyBits(size_t word) const { return keys_[word].load(std::memory_order_relaxed); }
+    void clearKeys() {
+        for (std::atomic<uint64_t>& word : keys_) word.store(0, std::memory_order_relaxed);
+    }
+
+    // The last messages, for the MIDI monitor.
+    static constexpr uint32_t kLogSize = 512;  // Power of two.
+    struct LoggedMidi {
+        MidiMessage message;
+        double seconds;
+    };
+    void logMidi(const MidiMessage& m, double seconds) {
+        const uint32_t at = logPosition_.load(std::memory_order_relaxed);
+        const auto time = static_cast<uint64_t>(seconds * 1000.0);
+        log_[at & (kLogSize - 1)].store((time << 24) | static_cast<uint64_t>(m.status << 16 | m.data1 << 8 | m.data2),
+                                        std::memory_order_relaxed);
+        logPosition_.store(at + 1, std::memory_order_release);
+    }
+    uint32_t logPosition() const { return logPosition_.load(std::memory_order_acquire); }
+    LoggedMidi logged(uint32_t position) const {
+        const uint64_t packed = log_[position & (kLogSize - 1)].load(std::memory_order_relaxed);
+        return {{static_cast<uint8_t>(packed >> 16), static_cast<uint8_t>(packed >> 8), static_cast<uint8_t>(packed)},
+                static_cast<double>(packed >> 24) * 0.001};
+    }
+
     void setSampleRate(double rate) { sampleRate_.store(rate, std::memory_order_relaxed); }
     double sampleRate() const { return sampleRate_.load(std::memory_order_relaxed); }
 
@@ -57,6 +98,9 @@ private:
     std::array<std::atomic<float>, kMeters> meters_{};
     std::array<std::atomic<float>, kScopeSize> scope_{};
     std::atomic<uint32_t> scopePosition_{0};
+    std::array<std::atomic<uint64_t>, 4> keys_{};
+    std::array<std::atomic<uint64_t>, kLogSize> log_{};
+    std::atomic<uint32_t> logPosition_{0};
     std::atomic<double> sampleRate_{48000.0};
 };
 
@@ -74,6 +118,17 @@ public:
     // Audio thread: no locks, no allocation, no system calls.
     virtual void process(const AudioBlock& block) = 0;
 
+    // Every MIDI message. Instruments usually leave this alone and use the three functions below.
+    virtual void midi(const MidiMessage& m) {
+        if (m.isNoteOn())
+            noteOn(m.data1, static_cast<float>(m.data2) / 127.0f);
+        else if (m.isNoteOff())
+            noteOff(m.data1);
+        else if (m.kind() == 0xE0)
+            pitchBend(static_cast<float>(((m.data2 << 7) | m.data1) - 8192) / 8192.0f * 2.0f);
+        else if (m.isAllNotesOff())
+            noteOff(-1);
+    }
     virtual void noteOn(int /*key*/, float /*velocity*/) {}
     virtual void noteOff(int /*key*/) {}
     virtual void pitchBend(float /*semitones*/) {}
@@ -86,9 +141,13 @@ public:
     virtual bool wantsMainThread() const { return false; }
     virtual void runOnMainThread() {}
 
+    // Where plugins that send MIDI put it. Valid while audio runs.
+    void setMidiOut(MidiOut* out) { midiOut_ = out; }
+
 protected:
     ParamStore& params_;
     Telemetry& telemetry_;
+    MidiOut* midiOut_ = nullptr;
 };
 
 // One setting of a preset, as a number in plain units or as the text the window shows, like "1/8 dotted".
@@ -112,6 +171,7 @@ struct PluginInfo {
     std::string name;
     std::string description;
     bool instrument = false;
+    bool noteEffect = false;  // Receives and sends MIDI, and passes audio through.
     bool sidechain = false;
     std::vector<const char*> features;  // CLAP feature strings.
     std::vector<ParamInfo> params;

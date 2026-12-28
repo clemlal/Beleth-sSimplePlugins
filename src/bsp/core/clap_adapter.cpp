@@ -150,6 +150,7 @@ private:
         hostTimer_ = hostExtension<clap_host_timer_support_t>(CLAP_EXT_TIMER_SUPPORT);
         hostPresets_ = hostExtension<clap_host_preset_load_t>(CLAP_EXT_PRESET_LOAD);
         processor_ = info_.createProcessor(params_, telemetry_);
+        if (processor_ != nullptr) processor_->setMidiOut(&midiOut_);
         return processor_ != nullptr;
     }
 
@@ -223,26 +224,23 @@ private:
                 checkLatency();
                 break;
             }
-            case CLAP_EVENT_NOTE_ON: {
+            case CLAP_EVENT_NOTE_ON:
+            case CLAP_EVENT_NOTE_OFF:
+            case CLAP_EVENT_NOTE_CHOKE: {
                 const auto& event = reinterpret_cast<const clap_event_note_t&>(header);
-                processor_->noteOn(event.key, static_cast<float>(event.velocity));
+                const int channel = std::max<int>(0, event.channel);
+                if (event.key < 0)  // Means "every key".
+                    processor_->midi(MidiMessage::controller(channel, 123, 0));
+                else if (header.type != CLAP_EVENT_NOTE_ON)
+                    processor_->midi(MidiMessage::noteOff(channel, event.key));
+                else
+                    processor_->midi(MidiMessage::noteOn(
+                        channel, event.key, std::clamp(static_cast<int>(std::lround(event.velocity * 127.0)), 1, 127)));
                 break;
             }
-            case CLAP_EVENT_NOTE_OFF:
-            case CLAP_EVENT_NOTE_CHOKE:
-                processor_->noteOff(reinterpret_cast<const clap_event_note_t&>(header).key);
-                break;
             case CLAP_EVENT_MIDI: {
                 const auto& data = reinterpret_cast<const clap_event_midi_t&>(header).data;
-                const int status = data[0] & 0xF0;
-                if (status == 0x90 && data[2] > 0)
-                    processor_->noteOn(data[1], static_cast<float>(data[2]) / 127.0f);
-                else if (status == 0x80 || status == 0x90)
-                    processor_->noteOff(data[1]);
-                else if (status == 0xE0)
-                    processor_->pitchBend(static_cast<float>(((data[2] << 7) | data[1]) - 8192) / 8192.0f * 2.0f);
-                else if (status == 0xB0 && data[1] >= 120)
-                    processor_->noteOff(-1);
+                processor_->midi({data[0], data[1], data[2]});
                 break;
             }
             default: break;
@@ -274,12 +272,18 @@ private:
             process.transport->tempo > 0.0)
             tempo_ = process.transport->tempo;
         whole.tempo = tempo_;
+        if (process.transport != nullptr && (process.transport->flags & CLAP_TRANSPORT_HAS_BEATS_TIMELINE) != 0) {
+            whole.playing = (process.transport->flags & CLAP_TRANSPORT_IS_PLAYING) != 0;
+            whole.beat = static_cast<double>(process.transport->song_pos_beats) / CLAP_BEATTIME_FACTOR;
+        }
+        midiOut_.clear();
 
         // Split the block at every event, which makes automation and notes sample accurate.
         const uint32_t eventCount = process.in_events->size(process.in_events);
         uint32_t nextEvent = 0, position = 0;
         while (position < process.frames_count) {
             uint32_t end = process.frames_count;
+            midiOut_.setOrigin(position);
             for (; nextEvent < eventCount; ++nextEvent) {
                 const clap_event_header_t* event = process.in_events->get(process.in_events, nextEvent);
                 if (event->time > position) {
@@ -290,6 +294,7 @@ private:
             }
             AudioBlock part = whole;
             part.frames = end - position;
+            part.beat += position * tempo_ / 60.0 / sampleRate_;
             for (int c = 0; c < 2; ++c) {
                 part.in[c] += position;
                 part.out[c] += position;
@@ -301,8 +306,20 @@ private:
         for (; nextEvent < eventCount; ++nextEvent) handleEvent(*process.in_events->get(process.in_events, nextEvent));
 
         collectUiEvents(process.out_events);
+        sendMidi(*process.out_events, process.frames_count);
         if (processor_->wantsMainThread()) host_->request_callback(host_);
-        return info_.instrument ? CLAP_PROCESS_CONTINUE : CLAP_PROCESS_TAIL;
+        return info_.instrument || info_.noteEffect ? CLAP_PROCESS_CONTINUE : CLAP_PROCESS_TAIL;
+    }
+
+    void sendMidi(const clap_output_events_t& out, uint32_t frames) const {
+        for (const MidiOut::Event& e : midiOut_) {
+            clap_event_midi_t event = {};
+            event.header = {sizeof(event), std::min(e.frame, frames - 1), CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_MIDI, 0};
+            event.data[0] = e.message.status;
+            event.data[1] = e.message.data1;
+            event.data[2] = e.message.data2;
+            out.try_push(&out, &event.header);
+        }
     }
 
     // The host's own preset browser. User presets stay out of it: hosts already have a way to save those.
@@ -369,6 +386,7 @@ private:
     PresetBank presets_;
     Telemetry telemetry_;
     std::unique_ptr<Processor> processor_;
+    MidiOut midiOut_;
 
     const clap_host_params_t* hostParams_ = nullptr;
     const clap_host_state_t* hostState_ = nullptr;
@@ -490,13 +508,14 @@ const clap_plugin_audio_ports_t Instance::kAudioPorts = {
     }};
 
 const clap_plugin_note_ports_t Instance::kNotePorts = {
-    [](const clap_plugin_t*, bool isInput) { return isInput ? 1u : 0u; },
-    [](const clap_plugin_t*, uint32_t index, bool isInput, clap_note_port_info_t* out) {
-        if (index != 0 || !isInput) return false;
+    [](const clap_plugin_t* p, bool isInput) { return isInput || self(p).info_.noteEffect ? 1u : 0u; },
+    [](const clap_plugin_t* plugin, uint32_t index, bool isInput, clap_note_port_info_t* out) {
+        if (index >= kNotePorts.count(plugin, isInput)) return false;
         std::memset(out, 0, sizeof(*out));
-        out->supported_dialects = CLAP_NOTE_DIALECT_CLAP | CLAP_NOTE_DIALECT_MIDI;
+        out->id = 0;  // clap-wrapper takes ids for indices when it sends MIDI from an Audio Unit.
+        out->supported_dialects = CLAP_NOTE_DIALECT_MIDI | (isInput ? CLAP_NOTE_DIALECT_CLAP : 0u);
         out->preferred_dialect = CLAP_NOTE_DIALECT_MIDI;  // Carries pitch bend.
-        copyText(out->name, sizeof(out->name), "Notes");
+        copyText(out->name, sizeof(out->name), isInput ? "MIDI in" : "MIDI out");
         return true;
     }};
 
@@ -595,7 +614,7 @@ const void* Instance::extension(const char* id) const {
     if (is(CLAP_EXT_PARAMS)) return &kParams;
     if (is(CLAP_EXT_STATE)) return &kState;
     if (is(CLAP_EXT_AUDIO_PORTS)) return &kAudioPorts;
-    if (is(CLAP_EXT_NOTE_PORTS)) return info_.instrument ? &kNotePorts : nullptr;
+    if (is(CLAP_EXT_NOTE_PORTS)) return info_.instrument || info_.noteEffect ? &kNotePorts : nullptr;
     if (is(CLAP_EXT_LATENCY)) return &kLatency;
     if (is(CLAP_EXT_TAIL)) return &kTail;
     if (is(CLAP_EXT_GUI)) return &kGui;

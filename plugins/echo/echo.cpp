@@ -2,7 +2,7 @@
 // Four independent delay taps, in milliseconds or note lengths.
 #include <clap/plugin-features.h>
 
-#include "bsp/core/plugin.hpp"
+#include "bsp/core/tempo.hpp"
 #include "bsp/dsp/delay_line.hpp"
 #include "bsp/dsp/filters.hpp"
 #include "bsp/dsp/math.hpp"
@@ -18,18 +18,9 @@ enum Id : uint32_t { kDry = 1, kWet, kLowCut, kHighCut };
 enum TapId : uint32_t { kOn, kMode, kTime, kNote, kFeedback, kLevel, kPan };
 constexpr uint32_t tapParam(uint32_t tap, TapId id) { return 100 * (tap + 1) + id; }
 
-struct NoteLength {
-    const char* name;
-    double beats;
-};
-constexpr NoteLength kNotes[] = {{"1/32", 0.125},      {"1/16 T", 1.0 / 6.0}, {"1/16", 0.25},     {"1/16 D", 0.375},
-                                 {"1/8 T", 1.0 / 3.0}, {"1/8", 0.5},          {"1/8 D", 0.75},    {"1/4 T", 2.0 / 3.0},
-                                 {"1/4", 1.0},         {"1/4 D", 1.5},        {"1/2 T", 4.0 / 3}, {"1/2", 2.0},
-                                 {"1/2 D", 3.0},       {"1 bar", 4.0}};
-
 double tapSeconds(const ParamStore& params, uint32_t tap, double tempo) {
     const double seconds = params.on(tapParam(tap, kMode))
-                               ? kNotes[params.geti(tapParam(tap, kNote))].beats * 60.0 / tempo
+                               ? kNoteLengths[params.geti(tapParam(tap, kNote))].beats * 60.0 / tempo
                                : params.get(tapParam(tap, kTime)) * 0.001;
     return std::min(seconds, kMaxSeconds);
 }
@@ -189,8 +180,6 @@ const PluginInfo& info() {
         p.description = "Four-tap stereo delay with tempo sync";
         p.columns = 2;
         p.features = {CLAP_PLUGIN_FEATURE_AUDIO_EFFECT, CLAP_PLUGIN_FEATURE_DELAY};
-        std::vector<std::string> notes;
-        for (const NoteLength& n : kNotes) notes.push_back(n.name);
         const double times[kTaps] = {350.0, 250.0, 500.0, 700.0};
         for (uint32_t t = 0; t < kTaps; ++t) {
             const std::string number = std::to_string(t + 1), key = "tap" + number + "_", page = "Tap " + number;
@@ -199,7 +188,7 @@ const PluginInfo& info() {
                      toggle(id(kOn), "on", "On", t == 0),
                      choice(id(kMode), "sync", "Time in", {"ms", "Notes"}, 0),
                      milliseconds(id(kTime), "time", "Time", 1.0, 2000.0, times[t]),
-                     choice(id(kNote), "note", "Note length", notes, 8),
+                     choice(id(kNote), "note", "Note length", noteLengthNames(), 8),
                      percent(id(kFeedback), "feedback", "Feedback", 0.0, 98.0, 30.0),
                      level(id(kLevel), "level", "Level", -60.0, 6.0, 0.0),
                      linear(id(kPan), "pan", "Balance", -100.0, 100.0, 0.0, Unit::None),

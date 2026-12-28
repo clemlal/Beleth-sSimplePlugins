@@ -97,6 +97,7 @@ std::string ParamInfo::format(double value) const {
         case Unit::Semitones: return fixed(value, isStepped() ? 0 : 1) + " st";
         case Unit::Cents: return fixed(value, 0) + " ct";
         case Unit::Beats: return fixed(value, 2) + " beats";
+        case Unit::Key: return keyName(static_cast<int>(value));
         case Unit::None: break;
     }
     return fixed(value, isStepped() || max >= 100.0 ? 0 : 2);
@@ -112,6 +113,18 @@ bool ParamInfo::parse(const std::string& text, double& value) const {
     }
     if (isToggle() && (wanted == "on" || wanted == "off")) {
         value = wanted == "on" ? 1.0 : 0.0;
+        return true;
+    }
+    if (unit == Unit::Key && !wanted.empty() && wanted[0] >= 'a' && wanted[0] <= 'g') {
+        constexpr int kWhite[] = {9, 11, 0, 2, 4, 5, 7};
+        int number = kWhite[wanted[0] - 'a'];
+        size_t at = 1;
+        for (; at < wanted.size() && (wanted[at] == '#' || wanted[at] == 'b'); ++at)
+            number += wanted[at] == '#' ? 1 : -1;
+        int octave = 0;
+        std::istringstream rest(wanted.substr(at));
+        if (!(rest >> octave)) return false;
+        value = clamp(number + 12.0 * (octave + 1));
         return true;
     }
     if (wanted.rfind("-inf", 0) == 0) {
@@ -160,6 +173,16 @@ ParamInfo choice(uint32_t id, const char* key, const char* name, std::vector<std
     ParamInfo p = make(id, key, name, 0.0, static_cast<double>(choices.size()) - 1.0, def, Unit::None, Scale::Stepped);
     p.choices = std::move(choices);
     return p;
+}
+ParamInfo integer(uint32_t id, const char* key, const char* name, int min, int max, int def, Unit unit) {
+    return make(id, key, name, min, max, def, unit, Scale::Stepped);
+}
+ParamInfo keyNumber(uint32_t id, const char* key, const char* name, int def) {
+    return integer(id, key, name, 0, 127, def, Unit::Key);
+}
+std::string keyName(int key) {
+    constexpr const char* kNames[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    return kNames[key % 12] + std::to_string(key / 12 - 1);
 }
 ParamInfo onPage(const std::string& page, ParamInfo param) {
     param.page = page;

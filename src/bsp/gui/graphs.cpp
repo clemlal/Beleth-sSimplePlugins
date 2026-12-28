@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "bsp/dsp/math.hpp"
 
@@ -16,6 +17,41 @@ void DbScale::grid(Canvas& canvas, Rect area, float step) const {
         canvas.text(area.right() - 5.0f, lineY - 6.0f, std::to_string(static_cast<int>(db)), 9.0f, theme::muted,
                     Align::Right);
     }
+}
+
+void KeyboardGraph::paint(Canvas& canvas, Rect area, GraphContext& context) {
+    constexpr int kFirst = 24, kWhiteKeys = 50;  // C1 to C8.
+    constexpr int kWhite[] = {0, 2, 4, 5, 7, 9, 11};
+    const Rect labels = {area.x, area.bottom() - 13.0f, area.w, 13.0f};
+    const Rect keys = {area.x, area.y, area.w, area.h - labels.h};
+    const float w = area.w / static_cast<float>(kWhiteKeys);
+    canvas.fillRect(labels, theme::background);
+    const auto paintKey = [&](int key, Rect shape, Color idle) {
+        const bool in = context.telemetry.key(Telemetry::Input, key),
+                   out = context.telemetry.key(Telemetry::Output, key);
+        canvas.fillRect(shape, out ? theme::accent : in ? theme::level : idle);
+        // Played and sent at the same time: the end of the key stays grey.
+        if (in && out) canvas.fillRect({shape.x, shape.bottom() - 6.0f, shape.w, 6.0f}, theme::level);
+    };
+    for (int i = 0; i < kWhiteKeys; ++i) {
+        const int key = kFirst + 12 * (i / 7) + kWhite[i % 7];
+        const float x = area.x + w * static_cast<float>(i);
+        paintKey(key, {x, keys.y, w, keys.h}, theme::panel);
+        if (i > 0) canvas.fillRect({x - 0.5f, keys.y, 1.0f, keys.h}, theme::track);
+        if (i % 7 == 0 && i + 1 < kWhiteKeys)
+            canvas.text(x + 1.0f, labels.centerY() + 1.0f, keyName(key), 8.5f, theme::muted);
+    }
+    for (int i = 0; i < kWhiteKeys - 1; ++i)
+        if (i % 7 != 2 && i % 7 != 6)
+            paintKey(kFirst + 12 * (i / 7) + kWhite[i % 7] + 1,
+                     {area.x + w * (static_cast<float>(i) + 0.68f), keys.y, w * 0.64f, keys.h * 0.6f}, theme::muted);
+    canvas.fillRect({keys.x, keys.bottom() - 0.5f, keys.w, 1.0f}, theme::track);
+}
+
+bool KeyboardGraph::tick(GraphContext& context) {
+    std::array<uint64_t, 4> bits{};
+    for (size_t i = 0; i < bits.size(); ++i) bits[i] = context.telemetry.keyBits(i);
+    return std::exchange(shown_, bits) != bits;
 }
 
 void LevelGraph::paint(Canvas& canvas, Rect area, GraphContext& context) {

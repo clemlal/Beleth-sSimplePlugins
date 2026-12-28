@@ -19,6 +19,17 @@ struct DbScale {
     void grid(Canvas& canvas, Rect area, float step) const;
 };
 
+// Seven octaves of piano keys. Grey keys are played, blue ones are sent on.
+class KeyboardGraph final : public Graph {
+public:
+    float height() const override { return 66.0f; }
+    void paint(Canvas& canvas, Rect area, GraphContext& context) override;
+    bool tick(GraphContext& context) override;
+
+private:
+    std::array<uint64_t, 4> shown_{};
+};
+
 // Horizontal bars: one per telemetry meter, linear gain in, dB on screen.
 class LevelGraph final : public Graph {
 public:
