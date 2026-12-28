@@ -4,6 +4,7 @@
 // "Signal-Matched Power-Complementary Cross-Fading and Dry-Wet Mixing", DAFx 2016.
 #include <clap/plugin-features.h>
 
+#include "bsp/core/handover.hpp"
 #include "bsp/core/plugin.hpp"
 #include "bsp/dsp/audio_file.hpp"
 #include "bsp/dsp/envelope.hpp"
@@ -168,11 +169,6 @@ class SamplerProcessor final : public Processor {
 public:
     using Processor::Processor;
 
-    ~SamplerProcessor() override {
-        delete incoming_.load();
-        delete retired_.load();
-    }
-
     void prepare(double sampleRate, uint32_t) override {
         sampleRate_ = sampleRate;
         ghostStep_ = static_cast<float>(1.0 / (0.005 * sampleRate));
@@ -181,8 +177,7 @@ public:
         // Audio is stopped, so the sound can be put in place directly.
         stop();
         rebuild();
-        if (Engine* ready = incoming_.exchange(nullptr)) current_.reset(ready);
-        previous_.reset();
+        engine_.settle();
         prepared_ = true;
     }
 
@@ -202,7 +197,7 @@ public:
 
     bool wantsMainThread() const override {
         if (!prepared_) return false;
-        if (retired_.load(std::memory_order_relaxed) != nullptr) return true;
+        if (engine_.canCollect()) return true;
         if (params_.textRevision() != builtRevision_.load(std::memory_order_relaxed)) return true;
         for (size_t i = 0; i < std::size(kShape); ++i)
             if (params_.get(kShape[i]) != built_[i].load(std::memory_order_relaxed)) return true;
@@ -210,12 +205,13 @@ public:
     }
 
     void runOnMainThread() override {
-        delete retired_.exchange(nullptr);
+        engine_.collect();
         if (prepared_) rebuild();
     }
 
     void noteOn(int key, float velocity) override {
-        if (current_ == nullptr || current_->sound == nullptr) return;
+        const Engine* engine = engine_.current();
+        if (engine == nullptr || engine->sound == nullptr) return;
         const int low = params_.geti(kLowKey), high = params_.geti(kHighKey);
         if (key < std::min(low, high) || key > std::max(low, high)) return;
 
@@ -235,12 +231,12 @@ public:
                 if (!v.envelope.active()) break;
             }
         *free = Voice();
-        free->engine = current_.get();
+        free->engine = engine;
         free->key = key;
         free->age = ++clock_;
         const float amount = params_.getf(kVelocity) * 0.01f;
         free->gain = 1.0f + amount * (velocity * velocity - 1.0f);
-        free->position = current_->region.start;
+        free->position = engine->region.start;
         free->envelope.start();
     }
 
@@ -270,16 +266,15 @@ public:
             block.out[1][i] *= right_.next();
         }
         // Old sounds are freed on the main thread, once no voice needs them any more.
-        if (previous_ != nullptr && retired_.load(std::memory_order_acquire) == nullptr &&
-            std::none_of(voices_.begin(), voices_.end(),
-                         [this](const Voice& v) { return v.envelope.active() && v.engine == previous_.get(); }))
-            retired_.store(previous_.release(), std::memory_order_release);
+        if (std::none_of(voices_.begin(), voices_.end(),
+                         [this](const Voice& v) { return v.envelope.active() && v.engine == engine_.previous(); }))
+            engine_.retire();
 
         for (int c = 0; c < 2; ++c)
             telemetry_.setMeter(static_cast<size_t>(c), meters_[c].process(block.out[c], block.frames));
         size_t shown = 0;
         for (const Voice& v : voices_)
-            if (v.envelope.active() && v.engine == current_.get() && shown < kPlayheads)
+            if (v.envelope.active() && v.engine == engine_.current() && shown < kPlayheads)
                 telemetry_.setMeter(kFirstPlayhead + shown++,
                                     static_cast<float>(v.position / static_cast<double>(v.engine->sound->frames())));
         for (; shown < kPlayheads; ++shown) telemetry_.setMeter(kFirstPlayhead + shown, -1.0f);
@@ -307,17 +302,16 @@ private:
     }
 
     void takeNewEngine() {
-        if (previous_ != nullptr || incoming_.load(std::memory_order_acquire) == nullptr) return;
-        previous_ = std::move(current_);
-        current_.reset(incoming_.exchange(nullptr, std::memory_order_acq_rel));
+        if (!engine_.take()) return;
+        const Engine* engine = engine_.current();
         for (Voice& v : voices_) {
             if (!v.envelope.active()) continue;
-            if (v.engine->sound != current_->sound) {
+            if (v.engine->sound != engine->sound) {
                 v.envelope.cut();
                 continue;
             }
             // The same sound with another loop: held notes follow at once, without a click.
-            v.engine = current_.get();
+            v.engine = engine;
             const Region& r = v.engine->region;
             v.ghost = v.position;
             v.ghostGain = 1.0f;
@@ -410,7 +404,7 @@ private:
                                         static_cast<size_t>(r.loopStart - r.fade), static_cast<size_t>(r.fade)),
                                0.0, 1.0));
         }
-        delete incoming_.exchange(engine.release(), std::memory_order_acq_rel);
+        engine_.offer(std::move(engine));
     }
 
     double sampleRate_ = 48000.0;
@@ -420,12 +414,11 @@ private:
     std::shared_ptr<const PitchedSample> sound_;
     std::string loadedKey_;
     // Handed over between threads.
-    std::atomic<Engine*> incoming_{nullptr}, retired_{nullptr};
+    Handover<Engine> engine_;
     std::array<std::atomic<double>, std::size(kShape)> built_{};
     std::atomic<uint32_t> builtRevision_{0};
     std::atomic<double> foundKey_{-1.0}, seconds_{0.0};
     // Audio thread.
-    std::unique_ptr<Engine> current_, previous_;
     std::array<Voice, kSlots> voices_;
     uint64_t clock_ = 0;
     float bend_ = 0.0f, ghostStep_ = 1.0f;

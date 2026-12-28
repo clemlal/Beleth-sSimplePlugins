@@ -387,3 +387,11 @@ Controls that are not listed stay at their starting value.
 | **Everywhere** | All speakers alike, for rain, rooms and drones | Distance 0 %, Width 180° |
 | **Above** | From the height speakers of a 7.1.4 room | Height 100 %, Width 90° |
 | **Slow circle** | Once around the room in ten seconds | Turns by itself 0.10 Hz, Width 20° |
+
+## Beleth Network
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Send this track** | Still heard here as well | Mode Send |
+| **Receive by cable** | A wired network is steady, so little has to wait | Mode Receive, Buffer 15.0 ms, Keep the input Off |
+| **Receive by Wi-Fi** | Wireless packets come in bunches and need more room | Mode Receive, Buffer 100 ms, Keep the input Off |

@@ -52,7 +52,9 @@ add_library(beleth-core STATIC
   src/bsp/gui/canvas.cpp
   src/bsp/gui/editor.cpp
   src/bsp/gui/fonts.cpp
-  src/bsp/gui/graphs.cpp)
+  src/bsp/gui/graphs.cpp
+  src/bsp/net/audio_link.cpp
+  src/bsp/net/udp_socket.cpp)
 target_include_directories(beleth-core PUBLIC src)
 target_include_directories(beleth-core SYSTEM PRIVATE third_party/dr_libs third_party/stb)
 target_compile_definitions(beleth-core PUBLIC BSP_VERSION="${PROJECT_VERSION}" BSP_URL="${PROJECT_HOMEPAGE_URL}")
@@ -67,7 +69,7 @@ if(APPLE)
   target_link_libraries(beleth-core PUBLIC "-framework Cocoa")
 elseif(WIN32)
   target_sources(beleth-core PRIVATE src/bsp/gui/window_win.cpp)
-  target_link_libraries(beleth-core PUBLIC user32 gdi32 comdlg32 shell32)
+  target_link_libraries(beleth-core PUBLIC user32 gdi32 comdlg32 shell32 ws2_32)
 else()
   find_package(X11 REQUIRED)
   find_package(Threads REQUIRED)

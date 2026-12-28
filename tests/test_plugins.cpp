@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <new>
+#include <thread>
 
+#include "bsp/net/audio_link.hpp"
 #include "check.hpp"
 #include "rig.hpp"
 
@@ -97,7 +100,9 @@ TEST(all_presets_sound_reasonable) {
             // One is silent on purpose, and some wait for a file.
             const bool needsFile = std::any_of(preset.settings.begin(), preset.settings.end(),
                                                [](const Setting& setting) { return setting.text == "Your file"; });
-            if (preset.name == "Silent tuner" || preset.name == "Silent, notes only" || needsFile) continue;
+            if (preset.name == "Silent tuner" || preset.name == "Silent, notes only" || needsFile ||
+                preset.name.starts_with("Receive"))
+                continue;
             const bool good = allFinite(audio) && peak(audio.left) < 1.6f && change < 6.0 &&
                               change > (plugin->instrument ? -16.0 : -14.0);
             if (!good)
@@ -1589,6 +1594,139 @@ TEST(surround_turns_and_feeds_the_lfe) {
     Stereo high = sine(24000, 1000.0, 0.5f);
     rig.run(high);
     CHECK(gainToDb(peak(rig.more[3], 12000, 24000) / 0.5f) < -70.0f);
+}
+
+namespace {
+// Runs in real time, because the network thread does.
+class Pace {
+public:
+    explicit Pace(double seconds) : step_(seconds) {}
+    void wait() {
+        next_ += std::chrono::duration_cast<std::chrono::steady_clock::duration>(step_);
+        std::this_thread::sleep_until(next_);
+    }
+
+private:
+    std::chrono::duration<double> step_;
+    std::chrono::steady_clock::time_point next_ = std::chrono::steady_clock::now();
+};
+// Quietest and loudest peak of 5 ms pieces.
+std::pair<float, float> steadiness(const std::vector<float>& x, size_t from) {
+    float quietest = 10.0f, loudest = 0.0f;
+    for (size_t at = from; at + 240 <= x.size(); at += 240) {
+        quietest = std::min(quietest, peak(x, at, at + 240));
+        loudest = std::max(loudest, peak(x, at, at + 240));
+    }
+    return {quietest, loudest};
+}
+}  // namespace
+
+TEST(network_carries_a_clean_tone) {
+    // Two plugins, one at 44.1 kHz and one at 48 kHz, connected through this computer's loopback.
+    Rig sender(network::info(), 44100.0), receiver(network::info(), 48000.0), stranger(network::info(), 48000.0);
+    for (Rig* rig : {&sender, &receiver, &stranger}) rig->set("channel", 5.0);
+    stranger.set("channel", 6.0);
+    sender.set("mode", 1.0);
+    for (Rig* rig : {&receiver, &stranger}) {
+        rig->set("mode", 2.0);
+        rig->set("keep", 0.0);
+        rig->set("buffer", 80.0);
+    }
+    for (Rig* rig : {&sender, &receiver, &stranger}) rig->start();
+
+    constexpr int kBlocks = 200;  // Of 10 ms.
+    Stereo heard(480 * kBlocks);
+    float strangerPeak = 0.0f;
+    Pace pace(0.01);
+    for (int block = 0; block < kBlocks; ++block) {
+        Stereo tone(441);
+        for (size_t i = 0; i < 441; ++i) {
+            const double at = static_cast<double>(block * 441) + static_cast<double>(i);
+            tone.left[i] = 0.5f * static_cast<float>(std::sin(2.0 * kPi * 1000.0 * at / 44100.0));
+            tone.right[i] = -0.5f * tone.left[i];
+        }
+        const Stereo before = tone;
+        sender.run(tone, 441);
+        CHECK(tone.left == before.left);  // The sender still hears itself.
+        Stereo out(480), other(480);
+        receiver.run(out, 480);
+        stranger.run(other, 480);
+        strangerPeak = std::max(strangerPeak, peak(other.left));
+        std::copy(out.left.begin(), out.left.end(), heard.left.begin() + block * 480);
+        std::copy(out.right.begin(), out.right.end(), heard.right.begin() + block * 480);
+        pace.wait();
+    }
+    CHECK(strangerPeak == 0.0f);
+    // Connected within a second, then without a gap, at the right pitch and level.
+    const auto [quietest, loudest] = steadiness(heard.left, 48000);
+    CHECK(quietest > 0.49f && loudest < 0.51f);
+    CHECK_NEAR(peak(heard.right, 48000), 0.25, 0.005);
+    CHECK_NEAR(toneHz(heard.left, 60000), 1000.0, 2.0);  // The clocks are matched by up to 0.1 %.
+    CHECK(sender.telemetry.meter(2) == 1.0f);
+    CHECK_NEAR(receiver.telemetry.meter(3), 80.0, 25.0);
+    CHECK(receiver.telemetry.meter(5) == 0.0f);
+
+    // Once the sender is gone, the receiver falls silent by itself.
+    sender.set("mode", 0.0);
+    sender.processor->runOnMainThread();
+    Stereo rest(48000);
+    receiver.run(rest, 480);
+    CHECK(peak(rest.left, 24000) == 0.0f);
+}
+
+TEST(network_survives_bad_packets) {
+    // Plays the sender by hand: packets out of order, one missing, and plenty of rubbish.
+    LinkPlace place;
+    place.channel = 9;
+    place.onlyThisComputer = true;
+    UdpSocket socket;
+    CHECK(socket.bind({kLoopback, place.port()}, false));
+    LinkReceiver receiver(place);
+    socket.wait(1000);
+    char call[128] = {};
+    NetAddress from;
+    CHECK(socket.receive(call, sizeof(call) - 1, from) > 0);
+    CHECK(std::string(call).starts_with("BELETH-LINK 1 ") && from.ip == kLoopback);
+
+    const auto say = [&](const std::string& text) { CHECK(socket.send(from, text.data(), text.size())); };
+    const std::string right = "v=0\r\na=rtpmap:97 L24/48000/2\r\na=ssrc:77\r\n";
+    for (const char* wrong : {"v=", "v=0\r\na=rtpmap:97 L24/", "v=0\r\na=rtpmap:97 L24/5/2\r\na=ssrc:1\r\n", "x"})
+        say(wrong);
+    const auto packet = [&](uint16_t sequence, uint32_t time, uint32_t source, size_t frames, float value) {
+        std::string p = {static_cast<char>(0x80), 97};
+        const auto number = [&p](uint32_t v, int bytes) {
+            for (int b = bytes - 1; b >= 0; --b) p.push_back(static_cast<char>(v >> (8 * b)));
+        };
+        number(sequence, 2);
+        number(time, 4);
+        number(source, 4);
+        for (size_t i = 0; i < 2 * frames; ++i)
+            number(static_cast<uint32_t>(static_cast<int32_t>(value * 8388607.0f)), 3);
+        say(p);
+    };
+    packet(1, 0, 77, 120, 0.9f);  // Too early: nobody has said what it is.
+    say(right);
+    std::mt19937 random(3);
+    for (int i = 0; i < 50; ++i) {
+        std::string rubbish(1 + random() % 1400, ' ');
+        for (char& c : rubbish) c = static_cast<char>(random());
+        say(rubbish);
+    }
+    packet(5, 0, 78, 120, 0.9f);  // From somebody else.
+    packet(5, 0, 77, 0, 0.9f);    // Empty.
+    // Fifty packets that start close to where both counters wrap around. 20 and 21 swap places, 30 never comes.
+    for (uint32_t i = 0; i < 50; ++i) {
+        const uint32_t n = i == 20 ? 21 : i == 21 ? 20 : i;
+        if (n != 30) packet(static_cast<uint16_t>(65530u + n), 0xFFFFFF00u + n * 120u, 77, 120, 0.25f);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    Stereo out(6000);
+    receiver.pull(out.left.data(), out.right.data(), 6000, 48000.0, 124.0);  // Nearly everything that came.
+    CHECK(receiver.lostPackets() == 1 && receiver.senderRate() == 48000);
+    size_t silent = 0;
+    for (size_t i = 200; i < 5700; ++i) silent += std::fabs(out.left[i]) < 0.01f ? 1u : 0u;
+    CHECK(silent > 80 && silent < 125);  // Only the one that never came.
+    CHECK(peak(out.left) < 0.3f);
 }
 
 int main(int argc, char** argv) { return check::runAll(argc, argv); }

@@ -2,6 +2,7 @@
 // Convolution reverb. Comes with impulse responses and opens your own.
 #include <clap/plugin-features.h>
 
+#include "bsp/core/handover.hpp"
 #include "bsp/core/plugin.hpp"
 #include "bsp/dsp/audio_file.hpp"
 #include "bsp/dsp/convolver.hpp"
@@ -69,11 +70,6 @@ class ConvolverProcessor final : public Processor {
 public:
     using Processor::Processor;
 
-    ~ConvolverProcessor() override {
-        delete incoming_.load();
-        delete retired_.load();
-    }
-
     void prepare(double sampleRate, uint32_t) override {
         if (sampleRate != sampleRate_) loadedKey_.clear();
         sampleRate_ = sampleRate;
@@ -84,16 +80,15 @@ public:
         fadeStep_ = static_cast<float>(1.0 / (0.05 * sampleRate));
         // Audio is stopped, so the new engine can be put in place directly.
         rebuild();
-        if (Engine* ready = incoming_.exchange(nullptr)) current_.reset(ready);
-        previous_.reset();
+        engine_.settle();
         prepared_ = true;
     }
 
     void reset() override {
         for (DelayLine& line : preDelay_) line.reset();
         filter_.reset();
-        if (current_ != nullptr)
-            for (auto& c : current_->convolvers) c->reset();
+        if (engine_.current() != nullptr)
+            for (auto& c : engine_.current()->convolvers) c->reset();
         fade_ = 1.0f;
         update();
         for (Smoothed* s : {&dry_, &wet_, &width_, &preDelaySamples_}) s->snap();
@@ -104,25 +99,21 @@ public:
     }
 
     bool wantsMainThread() const override {
-        return prepared_ && (params_.geti(kImpulse) != builtChoice_.load(std::memory_order_relaxed) ||
-                             params_.get(kLength) != builtLength_.load(std::memory_order_relaxed) ||
-                             params_.textRevision() != builtRevision_.load(std::memory_order_relaxed) ||
-                             retired_.load(std::memory_order_relaxed) != nullptr);
+        return prepared_ &&
+               (params_.geti(kImpulse) != builtChoice_.load(std::memory_order_relaxed) ||
+                params_.get(kLength) != builtLength_.load(std::memory_order_relaxed) ||
+                params_.textRevision() != builtRevision_.load(std::memory_order_relaxed) || engine_.canCollect());
     }
 
     void runOnMainThread() override {
-        delete retired_.exchange(nullptr);
+        engine_.collect();
         if (prepared_) rebuild();
     }
 
     void process(const AudioBlock& block) override {
         update();
-        // Swap engines only when the previous one has been handed back, and never free memory here.
-        if (previous_ == nullptr && incoming_.load(std::memory_order_acquire) != nullptr) {
-            previous_ = std::move(current_);
-            current_.reset(incoming_.exchange(nullptr, std::memory_order_acq_rel));
-            fade_ = 0.0f;
-        }
+        if (engine_.take()) fade_ = 0.0f;
+        Engine *current = engine_.current(), *previous = engine_.previous();
         for (uint32_t i = 0; i < block.frames; ++i) {
             const float dryLeft = block.in[0][i], dryRight = block.in[1][i];
             preDelay_[0].push(dryLeft);
@@ -132,10 +123,10 @@ public:
             filter_.process(left, right);
 
             float wetLeft = 0.0f, wetRight = 0.0f;
-            if (current_ != nullptr) current_->process(left, right, wetLeft, wetRight);
+            if (current != nullptr) current->process(left, right, wetLeft, wetRight);
             if (fade_ < 1.0f) {
                 float oldLeft = 0.0f, oldRight = 0.0f;
-                if (previous_ != nullptr) previous_->process(left, right, oldLeft, oldRight);
+                if (previous != nullptr) previous->process(left, right, oldLeft, oldRight);
                 fade_ = std::min(1.0f, fade_ + fadeStep_);
                 wetLeft = oldLeft + fade_ * (wetLeft - oldLeft);
                 wetRight = oldRight + fade_ * (wetRight - oldRight);
@@ -145,8 +136,7 @@ public:
             block.out[0][i] = dry * dryLeft + wet * (mid + side);
             block.out[1][i] = dry * dryRight + wet * (mid - side);
         }
-        if (fade_ >= 1.0f && previous_ != nullptr && retired_.load(std::memory_order_acquire) == nullptr)
-            retired_.store(previous_.release(), std::memory_order_release);
+        if (fade_ >= 1.0f) engine_.retire();
     }
 
 private:
@@ -174,7 +164,7 @@ private:
         tailFrames_.store(engine->frames, std::memory_order_relaxed);
         builtChoice_.store(choice, std::memory_order_relaxed);
         builtLength_.store(length, std::memory_order_relaxed);
-        delete incoming_.exchange(engine.release(), std::memory_order_acq_rel);
+        engine_.offer(std::move(engine));
     }
 
     double sampleRate_ = 0.0;
@@ -183,12 +173,11 @@ private:
     AudioData impulse_;
     std::string loadedKey_;
     // Handed over between threads.
-    std::atomic<Engine*> incoming_{nullptr}, retired_{nullptr};
+    Handover<Engine> engine_;
     std::atomic<int> builtChoice_{-1};
     std::atomic<double> builtLength_{-1.0};
     std::atomic<uint32_t> tailFrames_{0}, builtRevision_{0};
     // Audio thread.
-    std::unique_ptr<Engine> current_, previous_;
     DelayLine preDelay_[2];
     BandLimiter filter_;
     float fade_ = 1.0f, fadeStep_ = 1.0f;

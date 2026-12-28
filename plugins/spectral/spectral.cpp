@@ -5,6 +5,7 @@
 // Smoothing and Minimum Statistics", IEEE TSAP 9(5), 2001 (simplified).
 #include <clap/plugin-features.h>
 
+#include "bsp/core/handover.hpp"
 #include "bsp/core/plugin.hpp"
 #include "bsp/dsp/math.hpp"
 #include "bsp/dsp/stft.hpp"
@@ -81,11 +82,6 @@ class SpectralProcessor final : public Processor {
 public:
     using Processor::Processor;
 
-    ~SpectralProcessor() override {
-        delete incoming_.load();
-        delete retired_.load();
-    }
-
     void prepare(double sampleRate, uint32_t) override {
         prepared_ = false;
         sampleRate_ = sampleRate;
@@ -109,11 +105,9 @@ public:
             bandStart_[i] = std::min(bins, static_cast<size_t>(std::lround(hz / sampleRate * stft_.size())));
         }
         output_.prepare(sampleRate);
-        delete retired_.exchange(nullptr);
-        delete incoming_.exchange(nullptr);
         decoded_ = false;
         decodeText();
-        if (std::vector<float>* ready = incoming_.exchange(nullptr)) profile_.reset(ready);
+        profile_.settle();
         prepared_ = true;
     }
 
@@ -135,12 +129,12 @@ public:
     uint32_t tail() const override { return stft_.size(); }
 
     bool wantsMainThread() const override {
-        return prepared_ && (learnedReady_.load(std::memory_order_acquire) ||
-                             params_.textRevision() != decodedRevision_.load(std::memory_order_relaxed) ||
-                             retired_.load(std::memory_order_relaxed) != nullptr);
+        return prepared_ &&
+               (learnedReady_.load(std::memory_order_acquire) ||
+                params_.textRevision() != decodedRevision_.load(std::memory_order_relaxed) || profile_.canCollect());
     }
     void runOnMainThread() override {
-        delete retired_.exchange(nullptr);
+        profile_.collect();
         if (!prepared_) return;
         if (learnedReady_.load(std::memory_order_acquire)) {
             const NoiseProfile profile = {sampleRate_, learned_};
@@ -151,11 +145,8 @@ public:
     }
 
     void process(const AudioBlock& block) override {
-        if (incoming_.load(std::memory_order_acquire) != nullptr &&
-            retired_.load(std::memory_order_acquire) == nullptr) {
-            retired_.store(profile_.release(), std::memory_order_release);
-            profile_.reset(incoming_.exchange(nullptr, std::memory_order_acq_rel));
-        }
+        profile_.take();
+        profile_.retire();
         output_.setTarget(params_.gain(kOutput));
         for (uint32_t i = 0; i < block.frames; ++i) {
             float left = block.in[0][i], right = block.in[1][i];
@@ -173,9 +164,8 @@ private:
         if (decoded_ && text == decodedText_) return;
         decoded_ = true;
         decodedText_ = text;
-        auto profile =
-            std::make_unique<std::vector<float>>(NoiseProfile::fromText(text).resampled(stft_.bins(), sampleRate_));
-        delete incoming_.exchange(profile.release(), std::memory_order_acq_rel);
+        profile_.offer(
+            std::make_unique<std::vector<float>>(NoiseProfile::fromText(text).resampled(stft_.bins(), sampleRate_)));
     }
 
     void frame(std::array<Spectrum, 2>& spectra) {
@@ -250,10 +240,10 @@ private:
         const float lift = dbToPower(params_.getf(kSensitivity) + 1.5f);
         const float floor = dbToGain(-params_.getf(kReduction));
         for (size_t k = 0; k < power_.size(); ++k) {
-            const float noise = lift * (job == Steady         ? noise_[k]
-                                        : learning_           ? average_[k]
-                                        : profile_ != nullptr ? (*profile_)[k]
-                                                              : 0.0f);
+            const float noise = lift * (job == Steady                   ? noise_[k]
+                                        : learning_                     ? average_[k]
+                                        : profile_.current() != nullptr ? (*profile_.current())[k]
+                                                                        : 0.0f);
             level_[k] = noise;
             if (noise <= kQuiet) {
                 gain_[k] = 1.0f;
@@ -321,12 +311,11 @@ private:
     bool learning_ = false;
     Job lastJob_ = Learned;
     size_t bandStart_[Telemetry::kCurvePoints + 1] = {};
-    std::unique_ptr<std::vector<float>> profile_;
+    Handover<std::vector<float>> profile_;
     Smoothed output_;
     // Handed over between threads.
     std::atomic<bool> prepared_{false}, learnedReady_{false};
     std::vector<float> learned_;
-    std::atomic<std::vector<float>*> incoming_{nullptr}, retired_{nullptr};
     std::atomic<uint32_t> decodedRevision_{0};
     // Main thread.
     std::string decodedText_;

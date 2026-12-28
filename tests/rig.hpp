@@ -50,6 +50,7 @@ BELETH_DECLARE(sampler)
 BELETH_DECLARE(drums)
 BELETH_DECLARE(trigger)
 BELETH_DECLARE(surround)
+BELETH_DECLARE(network)
 
 namespace bsp::testing {
 
@@ -60,7 +61,7 @@ inline std::vector<const PluginInfo*> allPlugins() {
             &steps::info(),   &control::info(),   &monitor::info(),   &chorus::info(),     &phaser::info(),
             &tremolo::info(), &saturator::info(), &transient::info(), &tone::info(),       &meter::info(),
             &pitch::info(),   &spectral::info(),  &tune::info(),      &vocoder::info(),    &sampler::info(),
-            &drums::info(),   &trigger::info(),   &surround::info()};
+            &drums::info(),   &trigger::info(),   &surround::info(),  &network::info()};
 }
 
 struct Stereo {
