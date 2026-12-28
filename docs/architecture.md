@@ -27,6 +27,19 @@ host  <->  clap-wrapper (VST3, AU)  <->  clap_adapter  <->  Processor   (sound)
 
 The adapter splits blocks at every event, so automation and notes are sample accurate without any work in the plugin.
 
+## Presets
+
+Factory presets sit next to the parameter table, written with the same keys and the same text the window shows. Hosts refer
+to them by position, so new ones go at the end. A note says when to use each one, and tests hold the plugins to it.
+
+`PresetBank` loads and saves. A user preset is the saved state plus one line naming the plugin, in a `.belethpreset` text
+file. The host sees the factory presets through CLAP preset discovery, which clap-wrapper turns into VST3 programs and Audio
+Unit factory presets. After changing presets, run `beleth_preset_doc docs/presets.md`.
+
+## Limits
+
+At most 64 parameters per plugin: above that, Ableton Live no longer shows them in its device chain.
+
 ## Latency
 
 Report it from `latency()` and base it on stepped parameters only. When it changes, the adapter asks the host to restart
@@ -35,7 +48,8 @@ the plugin, and the new value applies from the next `prepare`.
 ## Adding a plugin
 
 1. Copy `plugins/trim` to `plugins/<name>`. Rename the namespace, the file and the id.
-2. Fill in the parameter table. The window builds itself from it; `onPage` groups parameters into tabs.
+2. Fill in the parameter table. The window builds itself from it; `onPage` groups parameters into tabs. Add a few presets
+   that each do a real job.
 3. Write the `Processor`. Optionally add a `Graph`.
 4. Add a line to `plugins/CMakeLists.txt` with a new four-character Audio Unit code.
 5. Add it to `tests/rig.hpp`. The `all_` and `host_` tests then cover it: random settings, block sizes, silence, allocation,

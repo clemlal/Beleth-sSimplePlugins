@@ -40,6 +40,18 @@ void copyText(char* destination, size_t capacity, const std::string& text) {
     destination[length] = '\0';
 }
 
+// Presets are known to hosts by position, written so that sorting the text keeps the order.
+std::string factoryPresetKey(size_t index) {
+    char key[16];
+    std::snprintf(key, sizeof(key), "%03u", static_cast<unsigned>(index));
+    return key;
+}
+int factoryPresetIndex(const char* key) {
+    for (size_t i = 0; key != nullptr && i <= gInfo->presets.size(); ++i)
+        if (factoryPresetKey(i) == key) return static_cast<int>(i);
+    return -1;
+}
+
 struct UiEvent {
     enum Kind : uint8_t { Begin, Value, End } kind;
     uint32_t id;
@@ -71,7 +83,8 @@ private:
 
 class Instance final : public EditSink {
 public:
-    explicit Instance(const clap_host_t* host) : host_(host), info_(*gInfo), params_(info_.params) {
+    explicit Instance(const clap_host_t* host)
+        : host_(host), info_(*gInfo), params_(info_.params), presets_(info_, params_, userPresetFolder(info_)) {
         plugin_.desc = &gDescriptor;
         plugin_.plugin_data = this;
         plugin_.init = [](const clap_plugin_t* p) { return self(p).init(); };
@@ -109,6 +122,11 @@ public:
         if (hostState_ != nullptr) hostState_->mark_dirty(host_);
         serviceProcessor();
     }
+    void presetChanged() override {
+        if (hostParams_ != nullptr) hostParams_->rescan(host_, CLAP_PARAM_RESCAN_VALUES);
+        if (hostState_ != nullptr) hostState_->mark_dirty(host_);
+        serviceProcessor();
+    }
 
 private:
     static Instance& self(const clap_plugin_t* plugin) { return *static_cast<Instance*>(plugin->plugin_data); }
@@ -130,6 +148,7 @@ private:
         hostState_ = hostExtension<clap_host_state_t>(CLAP_EXT_STATE);
         hostLatency_ = hostExtension<clap_host_latency_t>(CLAP_EXT_LATENCY);
         hostTimer_ = hostExtension<clap_host_timer_support_t>(CLAP_EXT_TIMER_SUPPORT);
+        hostPresets_ = hostExtension<clap_host_preset_load_t>(CLAP_EXT_PRESET_LOAD);
         processor_ = info_.createProcessor(params_, telemetry_);
         return processor_ != nullptr;
     }
@@ -286,11 +305,24 @@ private:
         return info_.instrument ? CLAP_PROCESS_CONTINUE : CLAP_PROCESS_TAIL;
     }
 
+    // The host's own preset browser. User presets stay out of it: hosts already have a way to save those.
+    bool loadFactoryPreset(uint32_t kind, const char* location, const char* loadKey) {
+        const int index = kind == CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN ? factoryPresetIndex(loadKey) : -1;
+        if (index < 0 || !presets_.load(static_cast<size_t>(index))) {
+            if (hostPresets_ != nullptr)
+                hostPresets_->on_error(host_, kind, location, loadKey, 0, "There is no such preset");
+            return false;
+        }
+        presetChanged();
+        if (hostPresets_ != nullptr) hostPresets_->loaded(host_, kind, location, loadKey);
+        return true;
+    }
+
     // ---- GUI -------------------------------------------------------------------------------------------------------
 
     bool createGui() {
         destroyGui();
-        editor_ = std::make_unique<Editor>(info_, params_, telemetry_, *this);
+        editor_ = std::make_unique<Editor>(info_, params_, telemetry_, presets_, *this);
         window_ = Window::create(*editor_, editor_->width(), editor_->height());
         editor_->attach(window_.get());
         guiWidth_ = static_cast<uint32_t>(std::lround(editor_->width() * guiScale_));
@@ -328,11 +360,13 @@ private:
     static const clap_plugin_tail_t kTail;
     static const clap_plugin_gui_t kGui;
     static const clap_plugin_timer_support_t kTimer;
+    static const clap_plugin_preset_load_t kPresetLoad;
 
     clap_plugin_t plugin_ = {};
     const clap_host_t* host_;
     const PluginInfo& info_;
     ParamStore params_;
+    PresetBank presets_;
     Telemetry telemetry_;
     std::unique_ptr<Processor> processor_;
 
@@ -340,6 +374,7 @@ private:
     const clap_host_state_t* hostState_ = nullptr;
     const clap_host_latency_t* hostLatency_ = nullptr;
     const clap_host_timer_support_t* hostTimer_ = nullptr;
+    const clap_host_preset_load_t* hostPresets_ = nullptr;
 
     std::vector<float> silence_;
     double sampleRate_ = 48000.0;
@@ -550,6 +585,11 @@ const clap_plugin_timer_support_t Instance::kTimer = {[](const clap_plugin_t* p,
     if (self(p).window_ != nullptr) self(p).window_->pump();
 }};
 
+const clap_plugin_preset_load_t Instance::kPresetLoad = {
+    [](const clap_plugin_t* p, uint32_t kind, const char* location, const char* loadKey) {
+        return self(p).loadFactoryPreset(kind, location, loadKey);
+    }};
+
 const void* Instance::extension(const char* id) const {
     const auto is = [id](const char* other) { return std::strcmp(id, other) == 0; };
     if (is(CLAP_EXT_PARAMS)) return &kParams;
@@ -560,6 +600,7 @@ const void* Instance::extension(const char* id) const {
     if (is(CLAP_EXT_TAIL)) return &kTail;
     if (is(CLAP_EXT_GUI)) return &kGui;
     if (is(CLAP_EXT_TIMER_SUPPORT)) return &kTimer;
+    if (is(CLAP_EXT_PRESET_LOAD) || is(CLAP_EXT_PRESET_LOAD_COMPAT)) return &kPresetLoad;
     return nullptr;
 }
 
@@ -573,6 +614,63 @@ const clap_plugin_factory_t kFactory = {
         return (new Instance(host))->clap();
     }};
 
+// ---- Preset discovery ----------------------------------------------------------------------------------------------
+
+clap_preset_discovery_provider_descriptor_t gProviderDescriptor;
+std::string gProviderId;
+
+struct PresetProvider {
+    clap_preset_discovery_provider_t provider;
+    const clap_preset_discovery_indexer_t* indexer;
+};
+
+bool describePresets(const clap_preset_discovery_metadata_receiver_t& to) {
+    const clap_universal_plugin_id_t plugin = {"clap", gDescriptor.id};
+    for (size_t i = 0; i <= gInfo->presets.size(); ++i) {
+        const std::string name = i == 0 ? "Default" : gInfo->presets[i - 1].name;
+        if (!to.begin_preset(&to, name.c_str(), factoryPresetKey(i).c_str())) return true;  // The host has enough.
+        to.add_plugin_id(&to, &plugin);
+        to.set_flags(&to, CLAP_PRESET_DISCOVERY_IS_FACTORY_CONTENT);
+        to.add_creator(&to, "Beleth");
+        if (i > 0) to.set_description(&to, gInfo->presets[i - 1].note.c_str());
+    }
+    return true;
+}
+
+const clap_preset_discovery_provider_t* createPresetProvider(const clap_preset_discovery_indexer_t* indexer) {
+    auto* created = new PresetProvider{};
+    created->indexer = indexer;
+    created->provider.desc = &gProviderDescriptor;
+    created->provider.provider_data = created;
+    created->provider.init = [](const clap_preset_discovery_provider_t* p) {
+        const auto* host = static_cast<PresetProvider*>(p->provider_data)->indexer;
+        const clap_preset_discovery_location_t inside = {CLAP_PRESET_DISCOVERY_IS_FACTORY_CONTENT, "Factory presets",
+                                                         CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr};
+        return host->declare_location(host, &inside);
+    };
+    created->provider.destroy = [](const clap_preset_discovery_provider_t* p) {
+        delete static_cast<PresetProvider*>(p->provider_data);
+    };
+    created->provider.get_metadata = [](const clap_preset_discovery_provider_t*, uint32_t kind, const char*,
+                                        const clap_preset_discovery_metadata_receiver_t* receiver) {
+        return kind == CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN && describePresets(*receiver);
+    };
+    created->provider.get_extension = [](const clap_preset_discovery_provider_t*, const char*) -> const void* {
+        return nullptr;
+    };
+    return &created->provider;
+}
+
+const clap_preset_discovery_factory_t kPresetFactory = {
+    [](const clap_preset_discovery_factory_t*) { return 1u; },
+    [](const clap_preset_discovery_factory_t*, uint32_t index) -> const clap_preset_discovery_provider_descriptor_t* {
+        return index == 0 ? &gProviderDescriptor : nullptr;
+    },
+    [](const clap_preset_discovery_factory_t*, const clap_preset_discovery_indexer_t* indexer,
+       const char* id) -> const clap_preset_discovery_provider_t* {
+        return std::strcmp(id, gProviderDescriptor.id) == 0 ? createPresetProvider(indexer) : nullptr;
+    }};
+
 }  // namespace
 
 bool entryInit(const PluginInfo& info) {
@@ -582,13 +680,19 @@ bool entryInit(const PluginInfo& info) {
     gFeatures.push_back(nullptr);
     gDescriptor = {CLAP_VERSION, info.id.c_str(), info.name.c_str(),        "Beleth",        BSP_URL, BSP_URL,
                    BSP_URL,      BSP_VERSION,     info.description.c_str(), gFeatures.data()};
+    gProviderId = info.id + ".presets";
+    gProviderDescriptor = {CLAP_VERSION, gProviderId.c_str(), info.name.c_str(), "Beleth"};
     return true;
 }
 
 void entryDeinit() {}
 
 const void* entryGetFactory(const char* factoryId) {
-    return std::strcmp(factoryId, CLAP_PLUGIN_FACTORY_ID) == 0 ? &kFactory : nullptr;
+    if (std::strcmp(factoryId, CLAP_PLUGIN_FACTORY_ID) == 0) return &kFactory;
+    if (std::strcmp(factoryId, CLAP_PRESET_DISCOVERY_FACTORY_ID) == 0 ||
+        std::strcmp(factoryId, CLAP_PRESET_DISCOVERY_FACTORY_ID_COMPAT) == 0)
+        return &kPresetFactory;
+    return nullptr;
 }
 
 }  // namespace bsp

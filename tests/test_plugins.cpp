@@ -56,6 +56,25 @@ TEST(all_survive_random_settings) {
         }
 }
 
+TEST(all_presets_sound_reasonable) {
+    // At the level the presets are made for, none may explode, vanish, or jump far from the volume of the input.
+    const Stereo source = programme(48000 * 3, -18.0, 2.0, 6.0);
+    for (const PluginInfo* plugin : allPlugins())
+        for (const Preset& preset : plugin->presets) {
+            Rig rig(*plugin);
+            rig.load(preset.name);
+            rig.start();
+            rig.processor->noteOn(48, 0.8f);
+            Stereo audio = source;
+            rig.run(audio, 256, &source);
+            const double change = rmsDb(audio.left, 48000) - (plugin->instrument ? -18.0 : rmsDb(source.left, 48000));
+            const bool good = allFinite(audio) && peak(audio.left) < 1.6f && change < 6.0 && change > -14.0;
+            if (!good && !(plugin->instrument && preset.name == "Pluck"))
+                std::printf("  %s, %s: %+.1f dB\n", plugin->name.c_str(), preset.name.c_str(), change);
+            CHECK(good || (plugin->instrument && preset.name == "Pluck"));  // Has faded away by then.
+        }
+}
+
 TEST(all_never_allocate_while_processing) {
     std::mt19937 random(7);
     for (const PluginInfo* plugin : allPlugins()) {
@@ -239,6 +258,24 @@ TEST(compressor_reaches_its_curve) {
     CHECK(before.left == after.left);
 }
 
+// The notes next to the presets promise these amounts.
+TEST(compressor_presets_reduce_as_described) {
+    const auto reduction = [](const char* preset, const Stereo& source) {
+        Rig rig(compressor::info());
+        rig.load(preset);
+        rig.set("auto_makeup", 0.0);
+        rig.set("makeup", 0.0);
+        rig.start();
+        Stereo audio = source;
+        rig.run(audio, 256, &source);
+        return rmsDb(source.left, 48000) - rmsDb(audio.left, 48000);
+    };
+    const Stereo voice = programme(48000 * 4, -18.0, 3.0, 18.0), mix = programme(48000 * 4, -18.0, 2.0, 6.0);
+    CHECK_NEAR(reduction("Voice, even level", voice), 4.5, 1.5);
+    CHECK_NEAR(reduction("Mix glue", mix), 1.5, 1.0);
+    CHECK_NEAR(reduction("Duck under the sidechain", voice), 9.0, 2.0);
+}
+
 TEST(limiter_never_exceeds_the_ceiling) {
     std::mt19937 random(11);
     for (int lookahead = 0; lookahead < 4; ++lookahead)
@@ -368,6 +405,16 @@ TEST(multiband_is_flat_when_idle) {
     }
 }
 
+TEST(multiband_glue_stays_gentle) {
+    Rig rig(multiband::info());
+    rig.load("Master glue");
+    rig.start();
+    const Stereo mix = programme(48000 * 4, -18.0, 2.0, 6.0);
+    Stereo audio = mix;
+    rig.run(audio);
+    CHECK_NEAR(rmsDb(mix.left, 48000) - rmsDb(audio.left, 48000), 1.5, 0.75);
+}
+
 TEST(multiband_solo_isolates_a_band) {
     Rig rig(multiband::info());
     rig.set("low_solo", 1.0);
@@ -394,6 +441,27 @@ TEST(synth_plays_in_tune) {
         Stereo after(48000);
         rig.run(after);
         CHECK(peak(after.left, 40000) < 1e-4f);
+    }
+}
+
+TEST(synth_waves_add_up) {
+    // Fundamentals of the four waves at full level, from their Fourier series.
+    const std::pair<const char*, double> waves[] = {
+        {"sine", 1.0}, {"triangle", 8.0 / (kPi * kPi)}, {"saw", 2.0 / kPi}, {"square", 4.0 / kPi}};
+    const auto fundamental = [&waves](unsigned used) {
+        Rig rig(synth::info());
+        for (unsigned w = 0; w < 4; ++w) rig.set(waves[w].first, (used >> w) & 1u ? 0.0 : -60.0);
+        rig.set("sustain", 0.0);
+        rig.start();
+        rig.processor->noteOn(69, 1.0f);
+        Stereo audio(48000);
+        rig.run(audio);
+        return std::pow(10.0, toneDb(audio.left, 440.0, 48000.0, 9600) / 20.0) * 4.0;  // One voice plays at -12 dB.
+    };
+    for (unsigned used = 1; used < 16; ++used) {
+        double expected = 0.0;
+        for (unsigned w = 0; w < 4; ++w) expected += (used >> w) & 1u ? waves[w].second : 0.0;
+        CHECK_NEAR(fundamental(used), expected, 0.01);
     }
 }
 

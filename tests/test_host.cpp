@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "bsp/core/clap_adapter.hpp"
+#include "bsp/gui/editor.hpp"
 #include "check.hpp"
 #include "rig.hpp"
 
@@ -183,6 +184,84 @@ TEST(host_saves_and_restores_sessions) {
         CHECK(b.save() == saved);
         CHECK(!b.load("garbage"));
     }
+}
+
+TEST(host_can_browse_and_load_presets) {
+    for (const PluginInfo* info : allPlugins()) {
+        Host host(*info);
+        const auto* factory =
+            static_cast<const clap_preset_discovery_factory_t*>(entryGetFactory(CLAP_PRESET_DISCOVERY_FACTORY_ID));
+        int locations = 0;
+        clap_preset_discovery_indexer_t indexer = {};
+        indexer.indexer_data = &locations;
+        indexer.declare_location = [](const clap_preset_discovery_indexer_t* i,
+                                      const clap_preset_discovery_location_t* location) {
+            ++*static_cast<int*>(i->indexer_data);
+            return location->kind == CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN && location->location == nullptr;
+        };
+        const auto* provider = factory->create(factory, &indexer, factory->get_descriptor(factory, 0)->id);
+        CHECK(provider != nullptr && provider->init(provider) && locations == 1);
+
+        std::vector<std::string> keys;
+        clap_preset_discovery_metadata_receiver_t receiver = {};
+        receiver.receiver_data = &keys;
+        receiver.begin_preset = [](const clap_preset_discovery_metadata_receiver_t* r, const char*, const char* key) {
+            static_cast<std::vector<std::string>*>(r->receiver_data)->push_back(key);
+            return true;
+        };
+        receiver.add_plugin_id = [](const clap_preset_discovery_metadata_receiver_t*,
+                                    const clap_universal_plugin_id_t*) {};
+        receiver.set_flags = [](const clap_preset_discovery_metadata_receiver_t*, uint32_t) {};
+        receiver.add_creator =
+            receiver.set_description = [](const clap_preset_discovery_metadata_receiver_t*, const char*) {};
+        CHECK(provider->get_metadata(provider, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, &receiver));
+        CHECK(keys.size() == info->presets.size() + 1 && std::is_sorted(keys.begin(), keys.end()));
+        provider->destroy(provider);
+
+        const auto* loader = host.extension<clap_plugin_preset_load_t>(CLAP_EXT_PRESET_LOAD);
+        const std::string start = host.save();
+        for (const std::string& key : keys)
+            CHECK(loader->from_location(host.plugin, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, key.c_str()));
+        CHECK(host.save() != start);
+        CHECK(!loader->from_location(host.plugin, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, "999"));
+        CHECK(!loader->from_location(host.plugin, CLAP_PRESET_DISCOVERY_LOCATION_FILE, "/tmp/x", nullptr));
+    }
+}
+
+TEST(window_menus_work) {
+    struct Sink final : EditSink {
+        void beginEdit(uint32_t) override {}
+        void changeParam(uint32_t id, double value) override { params->set(id, value); }
+        void endEdit(uint32_t) override {}
+        void fileChosen(const std::string&) override {}
+        void presetChanged() override { ++presetChanges; }
+        ParamStore* params = nullptr;
+        int presetChanges = 0;
+    } sink;
+    const PluginInfo& info = eq::info();
+    ParamStore params(info.params);
+    Telemetry telemetry;
+    PresetBank presets(info, params, "");
+    sink.params = &params;
+    Editor editor(info, params, telemetry, presets, sink);
+    const auto click = [&editor](float x, float y) {
+        editor.pointerDown({{x, y}});
+        editor.pointerUp();
+    };
+    const float w = static_cast<float>(editor.width());
+    click(w - 70.0f, 14.0f);  // The arrow to the next preset.
+    CHECK(sink.presetChanges == 1 && presets.current() == 1);
+    click(w - 180.0f, 14.0f);  // Opens the list...
+    CHECK(sink.presetChanges == 1);
+    click(w - 180.0f, 14.0f + 9.0f + 2.0f + 34.0f * 2.5f);  // ...and picks the third entry.
+    CHECK(sink.presetChanges == 2 && presets.current() == 2);
+    click(w - 180.0f, 14.0f);
+    click(5.0f, static_cast<float>(editor.height()) - 5.0f);  // A click elsewhere only closes it.
+    CHECK(sink.presetChanges == 2 && presets.current() == 2);
+    click(w - 180.0f, 14.0f);
+    editor.wheel({{w - 180.0f, 100.0f}}, -1000.0f);  // Down to the last entry.
+    click(w - 180.0f, static_cast<float>(editor.height()) - 5.0f - 10.0f);
+    CHECK(presets.current() == static_cast<int>(info.presets.size()));
 }
 
 TEST(host_events_are_sample_accurate) {

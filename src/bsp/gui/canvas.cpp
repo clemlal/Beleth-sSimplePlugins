@@ -69,12 +69,26 @@ void Canvas::resize(int width, int height, float scale) {
     height_ = std::max(1, height);
     scale_ = scale;
     pixels_.assign(static_cast<size_t>(width_) * static_cast<size_t>(height_), 0xFF000000u);
+    popClip();
+}
+
+void Canvas::pushClip(Rect rect) {
+    clipLeft_ = std::max(0, static_cast<int>(std::lround(rect.x * scale_)));
+    clipTop_ = std::max(0, static_cast<int>(std::lround(rect.y * scale_)));
+    clipRight_ = std::min(width_, static_cast<int>(std::lround(rect.right() * scale_)));
+    clipBottom_ = std::min(height_, static_cast<int>(std::lround(rect.bottom() * scale_)));
+}
+
+void Canvas::popClip() {
+    clipLeft_ = clipTop_ = 0;
+    clipRight_ = width_;
+    clipBottom_ = height_;
 }
 
 void Canvas::clear(Color color) { std::fill(pixels_.begin(), pixels_.end(), pack(color)); }
 
 void Canvas::blend(int x, int y, Color color, float coverage) {
-    if (x < 0 || y < 0 || x >= width_ || y >= height_) return;
+    if (x < clipLeft_ || y < clipTop_ || x >= clipRight_ || y >= clipBottom_) return;
     const int alpha = static_cast<int>(color.a * coverage * 256.0f + 0.5f);
     if (alpha <= 0) return;
     uint32_t& pixel = pixels_[static_cast<size_t>(y) * static_cast<size_t>(width_) + static_cast<size_t>(x)];
@@ -217,6 +231,17 @@ float Canvas::textWidth(const std::string& utf8, float size, bool bold) {
     float width = 0.0f;
     for (const int code : decodeUtf8(utf8)) width += glyph(code, size * scale_, bold).advance;
     return width / scale_;
+}
+
+std::string Canvas::fitted(std::string utf8, float size, float width) {
+    if (textWidth(utf8, size) <= width) return utf8;
+    const std::string ellipsis = "\xE2\x80\xA6";
+    while (!utf8.empty() && textWidth(utf8 + ellipsis, size) > width) {
+        // Remove one whole character, never half of one.
+        while (utf8.size() > 1 && (static_cast<unsigned char>(utf8.back()) & 0xC0) == 0x80) utf8.pop_back();
+        utf8.pop_back();
+    }
+    return utf8 + ellipsis;
 }
 
 void Canvas::text(float x, float y, const std::string& utf8, float size, Color color, Align align, bool bold) {

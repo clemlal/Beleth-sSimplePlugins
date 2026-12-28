@@ -3,9 +3,13 @@
 #include "bsp/dsp/convolver.hpp"
 #include "bsp/dsp/dynamics.hpp"
 #include "bsp/dsp/filters.hpp"
+#include "bsp/gui/canvas.hpp"
 #include "check.hpp"
 #include "rig.hpp"
 
+#include <filesystem>
+#include <fstream>
+#include <random>
 #include <set>
 
 using namespace bsp;
@@ -47,6 +51,11 @@ TEST(params_ids_and_keys_are_unique) {
     }
 }
 
+TEST(params_fit_in_live) {
+    // Ableton Live shows every control in its device chain only up to this number.
+    for (const PluginInfo* plugin : allPlugins()) CHECK(plugin->params.size() <= 64);
+}
+
 TEST(state_round_trip) {
     ParamStore a(eq::info().params), b(eq::info().params);
     std::mt19937 random(3);
@@ -68,6 +77,92 @@ TEST(state_tolerates_other_versions_and_garbage) {
     CHECK_NEAR(s.get(1), -6.0, 0.0);
     CHECK(s.deserialize("beleth-state 1\nparam gain 1e99\n"));
     CHECK_NEAR(s.get(1), 24.0, 0.0);
+}
+
+TEST(presets_are_complete_and_valid) {
+    for (const PluginInfo* info : allPlugins()) {
+        CHECK(!info->presets.empty());
+        std::set<std::string> names = {"Default"};
+        for (const Preset& preset : info->presets) {
+            CHECK(names.insert(preset.name).second);
+            CHECK(!preset.note.empty() && !preset.settings.empty());
+            std::set<std::string> keys;
+            for (const Setting& setting : preset.settings) {
+                bool good = keys.insert(setting.key).second, found = false;
+                for (const ParamInfo& p : info->params) {
+                    double value = 0.0;
+                    if (p.key != setting.key) continue;
+                    found = true;
+                    good = good && resolve(p, setting, value);
+                }
+                if (!good || !found)
+                    std::printf("  %s, %s: %s\n", info->name.c_str(), preset.name.c_str(), setting.key.c_str());
+                CHECK(good && found);
+            }
+        }
+    }
+}
+
+TEST(presets_fit_in_the_window) {
+    Canvas canvas;
+    canvas.resize(800, 100, 2.0f);
+    for (const PluginInfo* info : allPlugins())
+        for (const Preset& preset : info->presets) {
+            const float room = info->columns > 1 ? 376.0f : 332.0f;
+            if (canvas.textWidth(preset.note, 10.0f) > room) std::printf("  too long: %s\n", preset.note.c_str());
+            CHECK(canvas.textWidth(preset.note, 10.0f) <= room);
+            CHECK(canvas.textWidth(preset.name + " *", 11.0f) <= (info->columns > 1 ? 206.0f : 134.0f));
+        }
+}
+
+TEST(presets_can_be_saved_and_loaded) {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / ("beleth-test-" + std::to_string(std::random_device()()));
+    ParamStore params(gate::info().params), other(eq::info().params);
+    const uint32_t threshold = gate::info().params[0].id;
+    PresetBank bank(gate::info(), params, (folder / "Gate").string());
+    const size_t factory = bank.entries().size();
+    CHECK(bank.current() == 0 && !bank.isModified());
+
+    CHECK(bank.load(2));
+    CHECK(bank.currentName() == bank.entries()[2].name && !bank.isModified());
+    params.set(threshold, -13.5);
+    CHECK(bank.isModified());
+
+    CHECK(bank.prepareFolder());
+    const std::string path = (folder / "Gate" / "My L'\xC3\xA9t\xC3\xA9 $(x)").string();
+    CHECK(bank.save(path));
+    CHECK(bank.entries().size() == factory + 1 && bank.current() == static_cast<int>(factory) && !bank.isModified());
+    CHECK(bank.load(0));
+    CHECK(params.get(threshold) == gate::info().params[0].def);
+    CHECK(bank.step(-1));  // Wraps around to the user's preset.
+    CHECK_NEAR(params.get(threshold), -13.5, 1e-9);
+    CHECK(bank.step(1) && bank.current() == 0);
+
+    // The session remembers the name, and still knows whether the sound was changed.
+    CHECK(bank.load(factory));
+    params.set(threshold, -20.0);
+    ParamStore restored(gate::info().params);
+    CHECK(restored.deserialize(params.serialize()));
+    PresetBank again(gate::info(), restored, bank.folder());
+    again.refresh();
+    CHECK(again.current() == static_cast<int>(factory) && again.isModified());
+    restored.set(threshold, -13.5);
+    CHECK(!again.isModified());
+
+    // A preset for one plugin must not load in another one.
+    PresetBank wrong(eq::info(), other, bank.folder());
+    wrong.refresh();
+    const std::string before = other.serialize();
+    CHECK(!wrong.load(wrong.entries().size() - 1) && other.serialize() == before);
+    CHECK(!bank.save((folder / "missing" / "x").string()));
+
+    std::ofstream(folder / "Gate" / "broken.belethpreset") << "nonsense";
+    bank.refresh();
+    CHECK(bank.entries().size() == factory + 2);
+    for (size_t i = factory; i < bank.entries().size(); ++i)
+        CHECK(bank.load(i) == (bank.entries()[i].name != "broken"));
+    fs::remove_all(folder);
 }
 
 TEST(fft_matches_definition) {

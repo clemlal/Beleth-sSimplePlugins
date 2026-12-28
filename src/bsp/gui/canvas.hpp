@@ -56,6 +56,11 @@ public:
     void text(float x, float y, const std::string& utf8, float size, Color color, Align align = Align::Left,
               bool bold = false);
     float textWidth(const std::string& utf8, float size, bool bold = false);
+    // The text, shortened with an ellipsis when it is wider than the given width.
+    std::string fitted(std::string utf8, float size, float width);
+    // Limits all drawing to a rectangle until popClip. One level is enough for us.
+    void pushClip(Rect rect);
+    void popClip();
 
 private:
     struct Glyph {
@@ -67,6 +72,7 @@ private:
     void blend(int x, int y, Color color, float coverage);
 
     int width_ = 0, height_ = 0;
+    int clipLeft_ = 0, clipTop_ = 0, clipRight_ = 0, clipBottom_ = 0;
     float scale_ = 1.0f;
     std::vector<uint32_t> pixels_;
     std::vector<float> mask_;

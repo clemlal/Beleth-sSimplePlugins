@@ -1,7 +1,7 @@
 get_property(plugins GLOBAL PROPERTY BELETH_PLUGINS)
 list(TRANSFORM plugins PREPEND beleth-)
 
-foreach(name test_core test_plugins test_host screenshots benchmark)
+foreach(name test_core test_plugins test_host screenshots benchmark preset_doc)
   add_executable(beleth_${name} ${name}.cpp)
   target_link_libraries(beleth_${name} PRIVATE beleth-core ${plugins} beleth-warnings)
 endforeach()
@@ -14,3 +14,4 @@ foreach(group all_ trim_ gate_ echo_ compressor_ limiter_ eq_ reverb_ multiband_
 endforeach()
 add_test(NAME host COMMAND beleth_test_host)
 add_test(NAME windows_draw COMMAND beleth_screenshots "${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME preset_doc COMMAND beleth_preset_doc --check "${PROJECT_SOURCE_DIR}/docs/presets.md")

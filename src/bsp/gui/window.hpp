@@ -29,6 +29,15 @@ public:
     virtual bool tick() = 0;
 };
 
+struct FileDialog {
+    std::string title;
+    std::string kind;  // What the files are, for example "Audio files".
+    std::vector<std::string> extensions;
+    bool save = false;
+    std::string folder;  // Where a save dialog starts.
+    std::string name;    // Suggested file name, without its extension.
+};
+
 class Window {
 public:
     // logicalWidth is the width the client draws at; the window scales it to its real size.
@@ -42,8 +51,9 @@ public:
     // Linux only: the host's timer drives the event loop.
     virtual void pump() {}
     // Calls back on the main thread, and only when a file was chosen.
-    virtual void chooseFile(const std::string& title, const std::vector<std::string>& extensions,
-                            std::function<void(std::string)> done) = 0;
+    virtual void chooseFile(const FileDialog& dialog, std::function<void(std::string)> done) = 0;
+    // Opens a folder in Finder, Explorer or the desktop's file manager.
+    virtual void showFolder(const std::string& path) = 0;
 };
 
 }  // namespace bsp

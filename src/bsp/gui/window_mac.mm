@@ -57,18 +57,26 @@ public:
 
     void repaint() override { [view_ setNeedsDisplay:YES]; }
 
-    void chooseFile(const std::string& title, const std::vector<std::string>& extensions,
-                    std::function<void(std::string)> done) override {
-        NSOpenPanel* panel = [NSOpenPanel openPanel];
-        panel.message = [NSString stringWithUTF8String:title.c_str()];
+    void chooseFile(const FileDialog& dialog, std::function<void(std::string)> done) override {
+        NSSavePanel* panel = dialog.save ? [NSSavePanel savePanel] : [NSOpenPanel openPanel];
+        panel.message = [NSString stringWithUTF8String:dialog.title.c_str()];
+        if (!dialog.name.empty()) panel.nameFieldStringValue = [NSString stringWithUTF8String:dialog.name.c_str()];
+        if (!dialog.folder.empty())
+            panel.directoryURL = [NSURL fileURLWithPath:[NSString stringWithUTF8String:dialog.folder.c_str()]
+                                            isDirectory:YES];
         NSMutableArray<NSString*>* types = [NSMutableArray array];
-        for (const std::string& extension : extensions)
+        for (const std::string& extension : dialog.extensions)
             [types addObject:[NSString stringWithUTF8String:extension.c_str()]];
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
         panel.allowedFileTypes = types;  // The replacement needs macOS 11.
 #pragma clang diagnostic pop
         if ([panel runModal] == NSModalResponseOK && panel.URL != nil) done(panel.URL.fileSystemRepresentation);
+    }
+
+    void showFolder(const std::string& path) override {
+        [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:path.c_str()]
+                                                          isDirectory:YES]];
     }
 
     void draw() {

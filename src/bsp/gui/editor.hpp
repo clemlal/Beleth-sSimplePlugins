@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "bsp/core/plugin.hpp"
+#include "bsp/core/presets.hpp"
 #include "bsp/gui/window.hpp"
 
 namespace bsp {
@@ -21,7 +21,7 @@ constexpr Color grid = Color::hex(0xE4E4E2);
 constexpr Color text = Color::hex(0x242424);
 constexpr Color muted = Color::hex(0x6B6B69);
 constexpr Color level = Color::hex(0x9B9B98);
-constexpr Color accent = Color::hex(0x1F7A72);
+constexpr Color accent = Color::hex(0x2B6CB0);
 constexpr Color warning = Color::hex(0xC2492B);
 }  // namespace theme
 
@@ -33,6 +33,8 @@ public:
     virtual void changeParam(uint32_t id, double value) = 0;
     virtual void endEdit(uint32_t id) = 0;
     virtual void fileChosen(const std::string& path) = 0;
+    // Many values, or the name of the preset, changed at once.
+    virtual void presetChanged() = 0;
 };
 
 struct GraphContext {
@@ -57,12 +59,13 @@ public:
 
 class Editor final : public WindowClient {
 public:
-    Editor(const PluginInfo& info, ParamStore& params, Telemetry& telemetry, EditSink& edits);
+    Editor(const PluginInfo& info, ParamStore& params, Telemetry& telemetry, PresetBank& presets, EditSink& edits);
 
     int width() const { return width_; }
     int height() const { return height_; }
     void setPage(int page) { page_ = page; }
     void attach(Window* window) { window_ = window; }
+    void openPresetMenu();
 
     void paint(Canvas& canvas) override;
     void pointerDown(const Pointer& pointer) override;
@@ -90,9 +93,30 @@ private:
     void paintRow(Canvas& canvas, const Row& row);
     void paintHeader(Canvas& canvas);
 
+    // A list drawn over the window. Native menus would need separate code for each system.
+    struct MenuItem {
+        std::string title;
+        std::string note;
+        bool selected = false;
+        bool newSection = false;
+        std::function<void()> action;
+        float height() const;
+    };
+    void openMenu(std::vector<MenuItem> items, Rect anchor, float width);
+    void openChoiceMenu(const ParamInfo& p, Rect control);
+    void paintMenu(Canvas& canvas);
+    void scrollMenu(float distance);
+    float menuHeight() const;
+
+    Rect presetRect() const;
+    Rect saveRect() const;
+    void presetResult(bool worked, const char* problem);
+    void savePreset();
+
     const PluginInfo& info_;
     ParamStore& params_;
     Telemetry& telemetry_;
+    PresetBank& presets_;
     EditSink& edits_;
     std::unique_ptr<Graph> graph_;
     Window* window_ = nullptr;
@@ -107,9 +131,14 @@ private:
     float dragLastX_ = 0.0f;
     double dragNormalized_ = 0.0;
 
+    std::vector<MenuItem> menu_;  // Empty when closed.
+    Rect menuRect_;
+    float menuScroll_ = 0.0f;
+    std::string problem_;  // Shown instead of the preset name until the next click.
+
     std::vector<double> lastValues_;
     int lastPage_ = -1;
-    std::string lastFile_;
+    uint32_t lastText_ = ~0u;
 };
 
 }  // namespace bsp

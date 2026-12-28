@@ -47,6 +47,7 @@ endif()
 add_library(beleth-core STATIC
   src/bsp/core/clap_adapter.cpp
   src/bsp/core/params.cpp
+  src/bsp/core/presets.cpp
   src/bsp/dsp/audio_file.cpp
   src/bsp/gui/canvas.cpp
   src/bsp/gui/editor.cpp
@@ -66,7 +67,7 @@ if(APPLE)
   target_link_libraries(beleth-core PUBLIC "-framework Cocoa")
 elseif(WIN32)
   target_sources(beleth-core PRIVATE src/bsp/gui/window_win.cpp)
-  target_link_libraries(beleth-core PUBLIC user32 gdi32 comdlg32)
+  target_link_libraries(beleth-core PUBLIC user32 gdi32 comdlg32 shell32)
 else()
   find_package(X11 REQUIRED)
   find_package(Threads REQUIRED)

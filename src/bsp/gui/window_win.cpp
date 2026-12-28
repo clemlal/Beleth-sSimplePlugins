@@ -9,6 +9,7 @@
 #include <windows.h>
 
 #include <commdlg.h>
+#include <shellapi.h>
 #include <windowsx.h>
 
 #include <algorithm>
@@ -97,25 +98,33 @@ public:
         if (handle_ != nullptr) InvalidateRect(handle_, nullptr, FALSE);
     }
 
-    void chooseFile(const std::string& title, const std::vector<std::string>& extensions,
-                    std::function<void(std::string)> done) override {
+    void chooseFile(const FileDialog& request, std::function<void(std::string)> done) override {
         std::string patterns;
-        for (const std::string& extension : extensions) patterns += (patterns.empty() ? "*." : ";*.") + extension;
-        std::wstring filter = widen("Audio files");
+        for (const std::string& extension : request.extensions)
+            patterns += (patterns.empty() ? "*." : ";*.") + extension;
+        std::wstring filter = widen(request.kind);
         filter.push_back(L'\0');
         filter += widen(patterns);
         filter.push_back(L'\0');
-        const std::wstring wideTitle = widen(title);
+        const std::wstring title = widen(request.title), folder = widen(request.folder);
+        const std::wstring extension = widen(request.extensions.front());
         wchar_t path[4096] = L"";
+        widen(request.name).copy(path, sizeof(path) / sizeof(path[0]) - 1);
         OPENFILENAMEW dialog = {};
         dialog.lStructSize = sizeof(dialog);
         dialog.hwndOwner = handle_;
         dialog.lpstrFilter = filter.c_str();
         dialog.lpstrFile = path;
         dialog.nMaxFile = static_cast<DWORD>(sizeof(path) / sizeof(path[0]));
-        dialog.lpstrTitle = wideTitle.c_str();
-        dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-        if (GetOpenFileNameW(&dialog)) done(narrow(path));
+        dialog.lpstrTitle = title.c_str();
+        dialog.lpstrInitialDir = folder.empty() ? nullptr : folder.c_str();
+        dialog.lpstrDefExt = extension.c_str();
+        dialog.Flags = OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | (request.save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+        if (request.save ? GetSaveFileNameW(&dialog) : GetOpenFileNameW(&dialog)) done(narrow(path));
+    }
+
+    void showFolder(const std::string& path) override {
+        ShellExecuteW(handle_, L"explore", widen(path).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
 
 private:

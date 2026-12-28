@@ -8,6 +8,8 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "bsp/core/params.hpp"
@@ -89,6 +91,22 @@ protected:
     Telemetry& telemetry_;
 };
 
+// One setting of a preset, as a number in plain units or as the text the window shows, like "1/8 dotted".
+struct Setting {
+    template <typename Number, typename = std::enable_if_t<std::is_arithmetic_v<Number>>>
+    Setting(std::string k, Number v) : key(std::move(k)), value(static_cast<double>(v)) {}
+    Setting(std::string k, const char* t) : key(std::move(k)), text(t) {}
+    std::string key;
+    double value = 0.0;
+    std::string text;
+};
+
+struct Preset {
+    std::string name;
+    std::string note;               // One short line: when to use it, or why it is set that way.
+    std::vector<Setting> settings;  // Everything not listed keeps its default.
+};
+
 struct PluginInfo {
     std::string id;  // Stable forever.
     std::string name;
@@ -97,6 +115,7 @@ struct PluginInfo {
     bool sidechain = false;
     std::vector<const char*> features;  // CLAP feature strings.
     std::vector<ParamInfo> params;
+    std::vector<Preset> presets;  // Hosts refer to them by position: only ever add at the end.
     std::function<std::unique_ptr<Processor>(ParamStore&, Telemetry&)> createProcessor;
     std::function<std::unique_ptr<Graph>()> createGraph;  // Optional.
     int columns = 1;

@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "bsp/core/plugin.hpp"
+#include "bsp/core/presets.hpp"
 #include "bsp/dsp/denormals.hpp"
 #include "bsp/dsp/math.hpp"
 
@@ -53,6 +53,13 @@ public:
         }
         params.set(params.info(static_cast<size_t>(index)).id, value);
     }
+    void load(const std::string& preset) {
+        PresetBank bank(info_, params, "");
+        for (size_t i = 0; i < bank.entries().size(); ++i)
+            if (bank.entries()[i].name == preset && bank.load(i)) return;
+        std::printf("unknown preset %s\n", preset.c_str());
+        std::abort();
+    }
     void start() {
         processor->prepare(rate, kMaxBlock);
         processor->reset();
@@ -97,6 +104,28 @@ inline Stereo sine(size_t frames, double hz, float amplitude, double rate = 4800
     for (size_t i = 0; i < frames; ++i)
         s.left[i] = s.right[i] =
             amplitude * static_cast<float>(std::sin(2.0 * kPi * hz * static_cast<double>(i) / rate));
+    return s;
+}
+
+// Pink noise, which has the average spectrum of music and speech, getting louder and softer like words or notes do.
+inline Stereo programme(size_t frames, double averageDb, double perSecond, double depthDb) {
+    Stereo s = noise(frames, 1.0f, 3);
+    for (std::vector<float>* channel : {&s.left, &s.right}) {
+        // Paul Kellet's three-pole pink filter, within 0.5 dB above 20 Hz.
+        double a = 0.0, b = 0.0, c = 0.0, sum = 0.0;
+        for (size_t i = 0; i < frames; ++i) {
+            const auto white = static_cast<double>((*channel)[i]);
+            a = 0.99765 * a + white * 0.0990460;
+            b = 0.96300 * b + white * 0.2965164;
+            c = 0.57000 * c + white * 1.0526913;
+            const double swing = std::sin(2.0 * kPi * perSecond * static_cast<double>(i) / 48000.0);
+            const double value = (a + b + c + white * 0.1848) * std::pow(10.0, 0.5 * depthDb * (swing - 1.0) / 20.0);
+            (*channel)[i] = static_cast<float>(value);
+            sum += value * value;
+        }
+        const double gain = std::pow(10.0, averageDb / 20.0) / std::sqrt(sum / static_cast<double>(frames));
+        for (float& v : *channel) v *= static_cast<float>(gain);
+    }
     return s;
 }
 

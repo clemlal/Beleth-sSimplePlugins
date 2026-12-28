@@ -27,7 +27,19 @@ class NoHost final : public EditSink {
     void changeParam(uint32_t, double) override {}
     void endEdit(uint32_t) override {}
     void fileChosen(const std::string&) override {}
+    void presetChanged() override {}
 };
+
+bool save(Editor& editor, const std::string& path) {
+    Canvas canvas;
+    canvas.resize(editor.width() * 2, editor.height() * 2, 2.0f);
+    editor.paint(canvas);
+    std::vector<unsigned char> rgb;
+    for (int i = 0; i < canvas.width() * canvas.height(); ++i)
+        for (const int shift : {16, 8, 0}) rgb.push_back(static_cast<unsigned char>(canvas.pixels()[i] >> shift));
+    std::printf("%s\n", path.c_str());
+    return stbi_write_png(path.c_str(), canvas.width(), canvas.height(), 3, rgb.data(), canvas.width() * 3) != 0;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -53,7 +65,8 @@ int main(int argc, char** argv) {
         rig.processor->noteOn(57, 0.9f);
 
         NoHost host;
-        Editor editor(*plugin, rig.params, rig.telemetry, host);
+        PresetBank presets(*plugin, rig.params, "");
+        Editor editor(*plugin, rig.params, rig.telemetry, presets, host);
         editor.setPage(page);
         std::mt19937 random(5);
         float low = 0.0f;
@@ -68,16 +81,11 @@ int main(int argc, char** argv) {
             rig.run(audio);
             editor.tick();
         }
-        Canvas canvas;
-        canvas.resize(editor.width() * 2, editor.height() * 2, 2.0f);
-        editor.paint(canvas);
-        std::vector<unsigned char> rgb;
-        for (int i = 0; i < canvas.width() * canvas.height(); ++i)
-            for (const int shift : {16, 8, 0}) rgb.push_back(static_cast<unsigned char>(canvas.pixels()[i] >> shift));
-        const std::string path = folder + "/" + name + ".png";
-        if (stbi_write_png(path.c_str(), canvas.width(), canvas.height(), 3, rgb.data(), canvas.width() * 3) == 0)
-            return 1;
-        std::printf("%s\n", path.c_str());
+        if (!save(editor, folder + "/" + name + ".png")) return 1;
+        if (name == "compressor") {
+            editor.openPresetMenu();
+            if (!save(editor, folder + "/presets.png")) return 1;
+        }
     }
     return 0;
 }

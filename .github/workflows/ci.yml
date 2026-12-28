@@ -50,7 +50,10 @@ jobs:
           cd ..
           tool=$(find validator -type f \( -name clap-validator -o -name clap-validator.exe \) | head -1)
           chmod +x "$tool"
-          find build/plugins -name "*.clap" -prune -print0 | xargs -0 -n 1 "$tool" validate --only-failed
+          # Version 0.4.1 deadlocks on every plugin with two presets. Fixed upstream after the release: drop the exclusion
+          # with the next one. host_can_browse_and_load_presets covers the same ground.
+          find build/plugins -name "*.clap" -prune -print0 |
+            xargs -0 -n 1 "$tool" validate --only-failed --exclude 'preset-discovery-(crawl|load)'
       - uses: actions/upload-artifact@v4
         with:
           name: beleth-simple-plugins-${{ matrix.name }}

@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <thread>
 
@@ -15,14 +16,24 @@ namespace bsp {
 
 namespace {
 
+// Folder and preset names come from the user, so everything that reaches the shell goes through here.
+std::string quoted(const std::string& text) {
+    std::string result = "'";
+    for (const char c : text) result += c == '\'' ? std::string("'\\''") : std::string(1, c);
+    return result + "'";
+}
+
 // X11 has no file dialog of its own, so ask the desktop's helper program.
-std::string runDialogHelper(const std::string& title, const std::vector<std::string>& extensions) {
-    std::string patterns;
-    for (const std::string& extension : extensions) patterns += " *." + extension;
-    // title and extensions are constants from our own source, never user input.
+std::string runDialogHelper(const FileDialog& dialog) {
+    std::string patterns, start = dialog.folder.empty() ? "." : dialog.folder;
+    for (const std::string& extension : dialog.extensions) patterns += (patterns.empty() ? "*." : " *.") + extension;
+    if (dialog.save) start += "/" + dialog.name + "." + dialog.extensions.front();
     const std::array<std::string, 2> commands = {
-        "zenity --file-selection --title='" + title + "' --file-filter='Audio files |" + patterns + "' 2>/dev/null",
-        "kdialog --title '" + title + "' --getopenfilename . '" + patterns + "' 2>/dev/null"};
+        "zenity --file-selection --title=" + quoted(dialog.title) +
+            " --file-filter=" + quoted(dialog.kind + " | " + patterns) +
+            (dialog.save ? " --save --confirm-overwrite --filename=" + quoted(start) : "") + " 2>/dev/null",
+        "kdialog --title " + quoted(dialog.title) + (dialog.save ? " --getsavefilename " : " --getopenfilename ") +
+            quoted(start) + " " + quoted(patterns) + " 2>/dev/null"};
     for (const std::string& command : commands) {
         FILE* pipe = popen(command.c_str(), "r");
         if (pipe == nullptr) continue;
@@ -111,18 +122,22 @@ public:
         if (dirty_) draw();
     }
 
-    void chooseFile(const std::string& title, const std::vector<std::string>& extensions,
-                    std::function<void(std::string)> done) override {
+    void chooseFile(const FileDialog& dialog, std::function<void(std::string)> done) override {
         if (dialog_ != nullptr) return;
         dialog_ = std::make_shared<DialogResult>();
         dialogDone_ = std::move(done);
         // Detached, and sharing only the result, so closing the plugin window never waits for the dialog.
-        std::thread([result = dialog_, title, extensions] {
-            std::string path = runDialogHelper(title, extensions);
+        std::thread([result = dialog_, dialog] {
+            std::string path = runDialogHelper(dialog);
             const std::lock_guard<std::mutex> lock(result->mutex);
             result->path = std::move(path);
             result->ready = true;
         }).detach();
+    }
+
+    void showFolder(const std::string& path) override {
+        // The trailing & gives control back at once.
+        if (std::system(("xdg-open " + quoted(path) + " >/dev/null 2>&1 &").c_str()) != 0) return;
     }
 
 private:
