@@ -1274,4 +1274,88 @@ TEST(sampler_voices_and_keys) {
     }
 }
 
+TEST(drums_play_on_the_general_midi_keys) {
+    for (int key = 0; key < 128; ++key) {
+        Rig rig(drums::info());
+        rig.start();
+        rig.processor->noteOn(key, 1.0f);
+        rig.processor->noteOff(key);
+        const bool sounds = peak(listen(rig, 0.1).left) > 0.05f;
+        const bool wanted = (key >= 35 && key <= 52 && key != 37) || key == 55 || key == 57 || key == 59;
+        CHECK(sounds == wanted);
+    }
+    // Clicking a pad in the window does the same.
+    Rig rig(drums::info());
+    rig.start();
+    rig.telemetry.pressKey(36);
+    CHECK(peak(listen(rig, 0.1).left) > 0.2f);
+    CHECK(!rig.telemetry.takePressed(36));
+}
+
+TEST(drums_kick_follows_its_settings) {
+    Rig rig(drums::info());
+    for (const auto& [key, value] : {std::pair{"kick_pitch", 60.0},
+                                     {"kick_sweep", 24.0},
+                                     {"kick_sweep_time", 50.0},
+                                     {"kick_decay", 1000.0},
+                                     {"kick_click", 0.0},
+                                     {"kick_drive", 0.0}})
+        rig.set(key, value);
+    rig.start();
+    rig.processor->noteOn(36, 1.0f);
+    const Stereo audio = listen(rig, 2.5);
+    // Adding up the fall from two octaves above gives this average between the first five zero crossings...
+    CHECK_NEAR(toneHz(audio.left, 10), 72.23, 0.1);
+    CHECK_NEAR(toneHz(audio.left, 9600), 60.0, 0.1);
+    // ...and 40 dB softer after the time shown.
+    CHECK_NEAR(rmsDb(audio.left, 48000 + 9600, 48000 + 14400) - rmsDb(audio.left, 9600, 14400), -40.0, 0.5);
+    CHECK(peak(audio.left, 48000 * 2 + 4800) == 0.0f);
+}
+
+TEST(drums_levels_fit_together) {
+    for (size_t preset = 0; preset <= drums::info().presets.size(); ++preset)
+        for (const int key : {36, 38, 39, 42, 46, 41, 45, 50, 49}) {
+            Rig rig(drums::info());
+            if (preset > 0) rig.load(drums::info().presets[preset - 1].name);
+            rig.start();
+            rig.processor->noteOn(key, 1.0f);
+            const Stereo audio = listen(rig, 1.0);
+            const float loudest = std::max(peak(audio.left), peak(audio.right));
+            if (loudest < 0.2f || loudest > 1.0f)
+                std::printf("  preset %zu, key %d: %.2f\n", preset, key, static_cast<double>(loudest));
+            CHECK(loudest >= 0.2f && loudest <= 1.0f);
+        }
+}
+
+TEST(drums_hats_and_rolls) {
+    // Closing the hat stops the open one, but nothing else does.
+    for (const auto& [key, stops] : {std::pair{42, true}, {44, true}, {36, false}}) {
+        Rig rig(drums::info());
+        rig.set("hat_open", 3000.0);
+        rig.set("hat_closed", 10.0);
+        rig.set("kick_level", -60.0);
+        rig.start();
+        rig.processor->noteOn(46, 1.0f);
+        listen(rig, 0.1);
+        rig.processor->noteOn(key, 1.0f);
+        listen(rig, 0.1);
+        CHECK((peak(listen(rig, 0.1).left) < 0.001f) == stops);
+    }
+    // A fast roll on a long kick has no clicks.
+    Rig rig(drums::info());
+    for (const auto& [key, value] :
+         {std::pair{"kick_decay", 4000.0}, {"kick_click", 0.0}, {"kick_drive", 0.0}, {"kick_sweep", 0.0}})
+        rig.set(key, value);
+    rig.start();
+    float jump = 0.0f, before = 0.0f;
+    for (int hit = 0; hit < 20; ++hit) {
+        rig.processor->noteOn(36, 1.0f);
+        for (const float v : listen(rig, 0.043).left) {
+            jump = std::max(jump, std::fabs(v - before));
+            before = v;
+        }
+    }
+    CHECK(jump < 0.02f);
+}
+
 int main(int argc, char** argv) { return check::runAll(argc, argv); }

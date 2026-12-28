@@ -105,6 +105,8 @@ int main(int argc, char** argv) {
                 low += 0.08f * (audio.left[i] - low);
                 audio.left[i] = audio.right[i] = (2.2f * low + 0.15f * audio.left[i]) * std::exp(-6.0f * t);
             }
+            if (name == "drums" && frame % 15 == 5)
+                for (const int key : {36, 42, 46, 49}) rig.processor->noteOn(key, 0.8f);
             rig.run(audio);
             editor.tick();
         }

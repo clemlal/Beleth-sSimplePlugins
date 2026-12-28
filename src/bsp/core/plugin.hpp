@@ -30,7 +30,7 @@ struct AudioBlock {
     double beat = 0.0;  // Position in the song in quarter notes, when it is playing.
 };
 
-// Values going from the audio thread to the window. Losing one is harmless.
+// Values going from the audio thread to the window, and clicks coming back. Losing one is harmless.
 class Telemetry {
 public:
     static constexpr size_t kMeters = 16;
@@ -71,6 +71,17 @@ public:
         for (std::atomic<uint64_t>& word : keys_) word.store(0, std::memory_order_relaxed);
     }
 
+    // The other way round: a key clicked in the window, to be played by the audio thread.
+    void pressKey(int key) {
+        pressed_[static_cast<size_t>(key >> 6)].fetch_or(uint64_t{1} << (key & 63), std::memory_order_relaxed);
+    }
+    bool takePressed(int key) {
+        std::atomic<uint64_t>& word = pressed_[static_cast<size_t>(key >> 6)];
+        const uint64_t bit = uint64_t{1} << (key & 63);
+        return (word.load(std::memory_order_relaxed) & bit) != 0 &&
+               (word.fetch_and(~bit, std::memory_order_relaxed) & bit) != 0;
+    }
+
     // The last messages, for the MIDI monitor.
     static constexpr uint32_t kLogSize = 512;  // Power of two.
     struct LoggedMidi {
@@ -108,6 +119,7 @@ private:
     std::array<std::atomic<float>, kScopeSize> scope_{};
     std::atomic<uint32_t> scopePosition_{0};
     std::array<std::atomic<uint64_t>, 4> keys_{};
+    std::array<std::atomic<uint64_t>, 2> pressed_{};
     std::array<std::atomic<uint64_t>, kLogSize> log_{};
     std::atomic<uint32_t> logPosition_{0};
     std::array<std::atomic<float>, kCurves * kCurvePoints> curves_{};
