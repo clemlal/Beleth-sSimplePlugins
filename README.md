@@ -1,0 +1,81 @@
+# Beleth's Simple Plugins
+
+Free, open source audio plugins that do one job each: simple, light, low latency, no accounts, no nonsense.
+
+They are made for people who like the plain, practical effects that come with a DAW such as REAPER and want the same kind
+of tools everywhere. Every plugin here is an original implementation with its own code, sound and interface.
+
+![Beleth EQ](docs/images/eq.png)
+
+## Plugins
+
+| Plugin | What it does | Added latency |
+| --- | --- | --- |
+| **Beleth Trim** | Gain, balance, width, polarity | None |
+| **Beleth Gate** | Noise gate with hysteresis, hold, sidechain | None (lookahead optional) |
+| **Beleth Echo** | Four-tap delay, in milliseconds or notes | None |
+| **Beleth Compressor** | Soft knee, peak or RMS, sidechain, parallel mix | None (lookahead optional) |
+| **Beleth Limiter** | Brickwall limiter, optional true peak | 0.5 to 5 ms, your choice |
+| **Beleth EQ** | Eight bands, draggable curve, spectrum | None |
+| **Beleth Reverb** | Algorithmic reverb, rooms to long halls | None |
+| **Beleth Multiband** | Four-band compressor | None |
+| **Beleth Convolver** | Convolution reverb, six spaces included, loads WAV, AIFF and FLAC | None |
+| **Beleth Synth** | Small polyphonic synthesiser | None |
+
+What comes next is in the [roadmap](ROADMAP.md).
+
+## Formats
+
+| | CLAP | VST3 | Audio Unit |
+| --- | --- | --- | --- |
+| macOS 11 or later | yes | yes | yes |
+| Windows 10 or later | yes | yes | |
+| Linux (X11) | yes | yes | |
+
+That covers REAPER, Ableton Live, Cubase, Bitwig, FL Studio, Studio One, Logic, GarageBand and Ardour. Pro Tools needs the
+AAX format, whose plugins must be signed with a commercial tool, so it is not supported.
+
+> **Status: 0.1, early.** Developed and tested on macOS. The Windows and Linux versions are built automatically but still
+> need people to try them in real sessions.
+
+## Installing
+
+Copy the plugins to the folder for their format, then rescan in your DAW.
+
+| | CLAP | VST3 | Audio Unit |
+| --- | --- | --- | --- |
+| macOS | `~/Library/Audio/Plug-Ins/CLAP` | `~/Library/Audio/Plug-Ins/VST3` | `~/Library/Audio/Plug-Ins/Components` |
+| Windows | `C:\Program Files\Common Files\CLAP` | `C:\Program Files\Common Files\VST3` | |
+| Linux | `~/.clap` | `~/.vst3` | |
+
+## Using them
+
+- **Drag** a slider to change it. Hold **Shift** for fine steps.
+- **Double-click** or **right-click** to go back to the default.
+- The **mouse wheel** works everywhere. On the EQ curve it changes the width of the selected band.
+- Drag the corner of the window to make everything bigger.
+
+## Building
+
+You need CMake 3.24 or later, Ninja and a C++20 compiler. On macOS: `brew install cmake ninja`. On Debian or Ubuntu:
+`sudo apt install build-essential cmake ninja-build libx11-dev`.
+
+```sh
+cmake --preset release
+cmake --build --preset release
+ctest --preset release
+```
+
+The plugins end up in `~/.cache/beleth-simple-plugins/release/plugins`. Builds stay out of the source folder on purpose:
+iCloud and similar services add hidden data to plugin bundles, and macOS then refuses to sign them.
+
+## Contributing
+
+Bug reports, ideas and code are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and especially its rule about
+other people's plugins. [docs/architecture.md](docs/architecture.md) explains how the code is organised and how to add a
+plugin.
+
+## Licence
+
+The code is [MIT](LICENSE): use it for anything, including commercial work. The bundled impulse responses are CC BY 4.0, by
+the authors [credited here](resources/ir/README.md). Everything else we rely on is listed in [THIRD_PARTY.md](THIRD_PARTY.md).

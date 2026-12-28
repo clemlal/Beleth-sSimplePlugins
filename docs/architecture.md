@@ -1,0 +1,43 @@
+# How it is built
+
+Each plugin is written once, against the open [CLAP](https://cleveraudio.org) interface. clap-wrapper turns it into a VST3
+and an Audio Unit.
+
+```
+host  <->  clap-wrapper (VST3, AU)  <->  clap_adapter  <->  Processor   (sound)
+                                                      <->  Editor      (window)
+                                         ParamStore, Telemetry: shared, lock-free
+```
+
+| Folder | Contents |
+| --- | --- |
+| `src/bsp/core` | Parameters, saved state, and the only code that talks to the host |
+| `src/bsp/dsp` | Filters, delays, dynamics, FFT, convolution, audio files |
+| `src/bsp/gui` | Software canvas, the self-building editor, one small window file per system |
+| `plugins/<name>` | One file per plugin |
+| `resources/ir` | Impulse responses and their credits |
+| `tests` | Tests, screenshots and benchmark |
+
+## Threads
+
+- **Audio thread**: `Processor::process`, notes, `reset`. No allocation, no locks, no files. A test enforces the first.
+- **Main thread**: everything else. Slow work goes in `runOnMainThread`, requested through `wantsMainThread`. The convolver
+  is the example to follow: it builds a new engine there, hands it over with an atomic pointer, and crossfades.
+- `ParamStore` and `Telemetry` hold atomics, so both sides may use them at any time.
+
+The adapter splits blocks at every event, so automation and notes are sample accurate without any work in the plugin.
+
+## Latency
+
+Report it from `latency()` and base it on stepped parameters only. When it changes, the adapter asks the host to restart
+the plugin, and the new value applies from the next `prepare`.
+
+## Adding a plugin
+
+1. Copy `plugins/trim` to `plugins/<name>`. Rename the namespace, the file and the id.
+2. Fill in the parameter table. The window builds itself from it; `onPage` groups parameters into tabs.
+3. Write the `Processor`. Optionally add a `Graph`.
+4. Add a line to `plugins/CMakeLists.txt` with a new four-character Audio Unit code.
+5. Add it to `tests/rig.hpp`. The `all_` and `host_` tests then cover it: random settings, block sizes, silence, allocation,
+   saved state. Add tests for what makes it special.
+6. Look at it with `beleth_screenshots <folder>`, and check its cost with `beleth_benchmark`.
