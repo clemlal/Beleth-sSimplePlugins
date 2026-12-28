@@ -3,6 +3,7 @@
 #include <clap/plugin-features.h>
 
 #include "bsp/core/note_effect.hpp"
+#include "bsp/core/scales.hpp"
 #include "bsp/gui/graphs.hpp"
 
 namespace bsp::notes {
@@ -12,32 +13,9 @@ namespace {
 enum Id : uint32_t { kOctave = 1, kTranspose, kRoot, kScale, kOutside, kLowest, kHighest, kFrom, kTo };
 enum Outside { Nearest, Down, Up, Skip };
 
-struct ScaleShape {
-    const char* name;
-    uint16_t keys;  // Bit n is set when the note n semitones above the root belongs to the scale.
-};
-constexpr uint16_t keys(std::initializer_list<int> semitones) {
-    uint16_t bits = 0;
-    for (const int s : semitones) bits = static_cast<uint16_t>(bits | (1 << s));
-    return bits;
-}
-constexpr ScaleShape kScales[] = {{"All notes", 0xFFF},
-                                  {"Major", keys({0, 2, 4, 5, 7, 9, 11})},
-                                  {"Minor", keys({0, 2, 3, 5, 7, 8, 10})},
-                                  {"Harmonic minor", keys({0, 2, 3, 5, 7, 8, 11})},
-                                  {"Melodic minor", keys({0, 2, 3, 5, 7, 9, 11})},
-                                  {"Dorian", keys({0, 2, 3, 5, 7, 9, 10})},
-                                  {"Phrygian", keys({0, 1, 3, 5, 7, 8, 10})},
-                                  {"Lydian", keys({0, 2, 4, 6, 7, 9, 11})},
-                                  {"Mixolydian", keys({0, 2, 4, 5, 7, 9, 10})},
-                                  {"Major pentatonic", keys({0, 2, 4, 7, 9})},
-                                  {"Minor pentatonic", keys({0, 3, 5, 7, 10})},
-                                  {"Blues", keys({0, 3, 5, 6, 7, 10})},
-                                  {"Whole tone", keys({0, 2, 4, 6, 8, 10})}};
-
 // The closest key of the scale in the wanted direction, or -1 to leave the note out.
 int fit(int key, int root, uint16_t scale, int outside) {
-    const auto belongs = [&](int k) { return ((scale >> ((k - root + 120) % 12)) & 1) != 0; };
+    const auto belongs = [&](int k) { return inScale(scale, root, k); };
     if (belongs(key)) return key;
     if (outside == Skip) return -1;
     for (int distance = 1; distance < 12; ++distance) {
@@ -88,8 +66,7 @@ const PluginInfo& info() {
         p.description = "MIDI: transpose, scale, key range and channel";
         p.noteEffect = true;
         p.features = {CLAP_PLUGIN_FEATURE_NOTE_EFFECT, CLAP_PLUGIN_FEATURE_UTILITY};
-        std::vector<std::string> scales, from = {"All"}, to = {"Same"};
-        for (const ScaleShape& s : kScales) scales.push_back(s.name);
+        std::vector<std::string> from = {"All"}, to = {"Same"};
         for (int channel = 1; channel <= 16; ++channel) {
             from.push_back(std::to_string(channel));
             to.push_back(std::to_string(channel));
@@ -97,8 +74,8 @@ const PluginInfo& info() {
         p.params = {
             integer(kOctave, "octave", "Octave", -4, 4, 0),
             integer(kTranspose, "transpose", "Transpose", -12, 12, 0, Unit::Semitones),
-            choice(kScale, "scale", "Scale", scales, 0),
-            choice(kRoot, "root", "Root", {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}, 0),
+            choice(kScale, "scale", "Scale", scaleNames(), 0),
+            choice(kRoot, "root", "Root", pitchClassNames(), 0),
             choice(kOutside, "outside", "Other notes", {"Nearest", "Down", "Up", "Skip"}, Nearest),
             keyNumber(kLowest, "lowest", "Lowest key", 0),
             keyNumber(kHighest, "highest", "Highest key", 127),

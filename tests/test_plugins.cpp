@@ -68,10 +68,13 @@ TEST(all_presets_sound_reasonable) {
             Stereo audio = source;
             rig.run(audio, 256, &source);
             const double change = rmsDb(audio.left, 48000) - (plugin->instrument ? -18.0 : rmsDb(source.left, 48000));
+            // One preset has faded away by then, and one is silent on purpose.
+            if (preset.name == "Pluck" || preset.name == "Silent tuner") continue;
             const bool good = allFinite(audio) && peak(audio.left) < 1.6f && change < 6.0 && change > -14.0;
-            if (!good && !(plugin->instrument && preset.name == "Pluck"))
-                std::printf("  %s, %s: %+.1f dB\n", plugin->name.c_str(), preset.name.c_str(), change);
-            CHECK(good || (plugin->instrument && preset.name == "Pluck"));  // Has faded away by then.
+            if (!good)
+                std::printf("  %s, %s: %+.1f dB, peak %.2f\n", plugin->name.c_str(), preset.name.c_str(), change,
+                            static_cast<double>(peak(audio.left)));
+            CHECK(good);
         }
 }
 
@@ -142,7 +145,7 @@ TEST(all_report_their_real_latency) {
     // Everything else has none, except where the job cannot be done without.
     for (const PluginInfo* plugin : allPlugins()) {
         if (plugin == &limiter::info()) continue;
-        const bool needsSome = plugin == &saturator::info();
+        const bool needsSome = plugin == &saturator::info() || plugin == &pitch::info() || plugin == &spectral::info();
         Rig rig(*plugin);
         CHECK((rig.processor->latency(48000.0) > 0) == needsSome);
         if (!needsSome) continue;
@@ -857,4 +860,196 @@ TEST(meter_reads_correlation_and_starts_again) {
     rig.set("measure", 1.0);
     rig.run(pause);
     CHECK(rig.telemetry.meter(2) < -100.0f);
+}
+
+TEST(pitch_moves_tones_exactly) {
+    for (const double quality : {0.0, 1.0, 2.0})
+        for (const double hz : {110.0, 440.0, 2500.0})
+            for (const double semitones : {-12.0, -5.0, 1.0, 7.0, 12.0}) {
+                Rig rig(pitch::info());
+                rig.set("quality", quality);
+                rig.set("voice1_semitones", semitones);
+                rig.start();
+                Stereo audio = sine(80000, hz, 0.5f);
+                for (float& v : audio.right) v *= 0.25f;
+                rig.run(audio);
+                const double wanted = hz * std::exp2(semitones / 12.0);
+                CHECK_NEAR(toneDb(audio.left, wanted, 48000.0, 24000), -6.02, 0.1);
+                CHECK_NEAR(toneDb(audio.right, wanted, 48000.0, 24000), -18.06, 0.1);  // Stays where it was.
+                const FftBands bands({audio.left.begin() + 24000, audio.left.end()});
+                const double rest = std::max(bands.bandDb(0.0, wanted - 25.0), bands.bandDb(wanted + 25.0, 24000.0));
+                CHECK(rest - bands.bandDb(wanted - 25.0, wanted + 25.0) < -40.0);
+            }
+}
+
+TEST(pitch_keeps_formants_in_place) {
+    // A buzz with a resonance at 1 kHz, like a vowel, moved up by a fifth.
+    Stereo vowel(96000);
+    Svf filter;
+    const SvfCoefficients resonance = SvfCoefficients::make(FilterType::Bell, 1000.0, 3.0, 24.0, 48000.0);
+    for (size_t i = 0; i < vowel.size(); ++i) {
+        const double phase = std::fmod(static_cast<double>(i) * 150.0 / 48000.0, 1.0);
+        vowel.left[i] = vowel.right[i] = filter.process(resonance, 0.02f * static_cast<float>(1.0 - 2.0 * phase));
+    }
+    for (const double keep : {0.0, 1.0}) {
+        Rig rig(pitch::info());
+        rig.set("voice1_semitones", 7.0);
+        rig.set("formants", keep);
+        rig.start();
+        Stereo audio = vowel;
+        rig.run(audio);
+        const FftBands bands({audio.left.begin() + 12000, audio.left.end()});
+        const double oldPlace = bands.bandDb(900.0, 1125.0), newPlace = bands.bandDb(1350.0, 1690.0);
+        CHECK(keep > 0.0 ? oldPlace > newPlace + 3.0 : newPlace > oldPlace + 3.0);
+    }
+}
+
+namespace {
+void service(Rig& rig) {
+    if (rig.processor->wantsMainThread()) rig.processor->runOnMainThread();
+}
+void learnNoise(Rig& rig, Stereo sound) {
+    rig.set("learn", 1.0);
+    rig.run(sound);
+    rig.set("learn", 0.0);
+    Stereo pause(8192);
+    rig.run(pause);
+    service(rig);
+    rig.run(pause);
+    service(rig);
+}
+}  // namespace
+
+TEST(spectral_removes_noise_and_leaves_the_rest) {
+    for (const double job : {0.0, 1.0}) {
+        Rig rig(spectral::info());
+        rig.set("job", job);
+        rig.set("reduction", 12.0);
+        rig.start();
+        if (job == 0.0) {
+            Stereo before = noise(48000, 0.02f, 2);
+            rig.run(before);
+            CHECK_NEAR(rmsDb(before.left, 24000), -38.8, 0.3);  // Nothing learned, nothing removed.
+            learnNoise(rig, noise(48000, 0.02f, 3));
+        }
+        Stereo hiss = noise(48000 * 4, 0.02f, 9);
+        rig.run(hiss);
+        CHECK_NEAR(rmsDb(hiss.left, 96000), -38.8 - 12.0, 0.7);
+        // A note comes through at its full level, half a second of it at least.
+        Stereo note = noise(30000, 0.02f, 11);
+        const Stereo tone = sine(30000, 1000.0, 0.25f);
+        for (size_t i = 0; i < note.size(); ++i) {
+            note.left[i] += tone.left[i];
+            note.right[i] += tone.right[i];
+        }
+        rig.run(note);
+        CHECK_NEAR(toneDb(note.left, 1000.0, 48000.0, 6000), -12.04, 0.2);
+    }
+}
+
+TEST(spectral_remembers_the_noise_with_the_session) {
+    Rig first(spectral::info());
+    first.start();
+    learnNoise(first, noise(48000, 0.02f, 3));
+    Rig second(spectral::info(), 44100.0);  // Even at another sample rate.
+    CHECK(second.params.deserialize(first.params.serialize()));
+    second.set("quality", 2.0);
+    second.start();
+    Stereo hiss = noise(96000, 0.02f, 9);
+    second.run(hiss);
+    CHECK_NEAR(rmsDb(hiss.left, 48000), -38.8 - 12.0, 0.7);
+    for (const char* broken : {"", ":", "48000:", "abc:def", "99999999:!!!!", "0:!!!", "48000:!", "48000:~~~~~~"}) {
+        second.params.setText("noise", broken);
+        service(second);
+        Stereo audio = noise(20000, 0.3f);
+        second.run(audio);
+        CHECK(allFinite(audio));
+    }
+}
+
+TEST(spectral_tames_resonances_only) {
+    const Stereo clean = programme(48000 * 4, -24.0, 2.0, 6.0);
+    Stereo ringing = clean;
+    Svf filter;
+    const SvfCoefficients peak = SvfCoefficients::make(FilterType::Bell, 1000.0, 30.0, 24.0, 48000.0);
+    for (size_t i = 0; i < ringing.size(); ++i)
+        ringing.left[i] = ringing.right[i] = filter.process(peak, ringing.left[i]);
+    Rig rig(spectral::info());
+    rig.set("job", 2.0);
+    rig.set("reduction", 20.0);
+    rig.start();
+    Stereo tamed = ringing;
+    rig.run(tamed);
+    const FftBands before(ringing.left), after(tamed.left);
+    CHECK(after.bandDb(980.0, 1020.0) < before.bandDb(980.0, 1020.0) - 6.0);
+    for (const double hz : {100.0, 300.0, 3000.0, 8000.0}) CHECK_NEAR(after.octaveDb(hz), before.octaveDb(hz), 0.5);
+}
+
+TEST(tune_reads_and_corrects) {
+    // A buzzing voice, 35 cents flat of A3.
+    const double sung = 220.0 * std::exp2(-0.35 / 12.0);
+    Stereo voice(48000 * 2);
+    for (size_t i = 0; i < voice.size(); ++i) {
+        const double t = static_cast<double>(i) / 48000.0;
+        for (int h = 1; h <= 8; ++h) voice.left[i] += static_cast<float>(0.2 / h * std::sin(2.0 * kPi * sung * h * t));
+        voice.right[i] = voice.left[i];
+    }
+    for (const double range : {0.0, 1.0, 2.0}) {
+        Rig tuner(tune::info());
+        tuner.set("range", range);
+        tuner.start();
+        Stereo audio = voice;
+        tuner.run(audio);
+        CHECK(audio.left == voice.left);  // As a tuner, it changes nothing.
+        CHECK_NEAR(tuner.telemetry.meter(0), 57.0 - 0.35, 0.01);
+
+        Rig rig(tune::info());
+        rig.set("correct", 1.0);
+        rig.set("range", range);
+        rig.start();
+        audio = voice;
+        rig.run(audio);
+        const FftBands bands({audio.left.begin() + 48000, audio.left.end()});
+        CHECK_NEAR(toneHz(audio.left, 60000), 220.0, 0.3);
+        CHECK(bands.bandDb(230.0, 430.0) < bands.bandDb(210.0, 230.0) - 40.0);  // Clean between the harmonics.
+    }
+    // In C major, that A flat-ish note belongs to A. In a scale without A it moves to the nearest note there is.
+    Rig rig(tune::info());
+    rig.set("correct", 1.0);
+    rig.set("scale", 10.0);  // Minor pentatonic
+    rig.set("root", 1.0);    // of C#: C# E F# G# B
+    rig.set("speed", 0.0);
+    rig.start();
+    Stereo audio = voice;
+    rig.run(audio);
+    CHECK_NEAR(toneHz(audio.left, 60000), 440.0 * std::exp2(-13.0 / 12.0), 0.5);  // G#3
+}
+
+TEST(vocoder_plays_notes_with_the_spectrum_of_the_voice) {
+    // The "voice" is one band of noise around 1 kHz.
+    Stereo voice = noise(96000, 0.8f);
+    Svf filters[4];
+    const SvfCoefficients band = SvfCoefficients::make(FilterType::BandPass, 1000.0, 5.0, 0.0, 48000.0);
+    for (size_t i = 0; i < voice.size(); ++i)
+        voice.left[i] = voice.right[i] = filters[1].process(band, filters[0].process(band, voice.left[i]));
+    Rig rig(vocoder::info());
+    rig.set("consonants", 0.0);
+    rig.start();
+    rig.processor->noteOn(57, 1.0f);
+    Stereo audio = voice;
+    rig.run(audio);
+    const FftBands bands({audio.left.begin() + 24000, audio.left.end()});
+    CHECK(bands.octaveDb(1000.0) > bands.octaveDb(250.0) + 20.0);
+    CHECK(bands.octaveDb(1000.0) > bands.octaveDb(4000.0) + 20.0);
+    // Its fifth harmonic is loud, and there is little halfway to the next one.
+    CHECK(bands.bandDb(1085.0, 1115.0) > bands.bandDb(1195.0, 1225.0) + 15.0);
+    CHECK_NEAR(rmsDb(audio.left, 24000), rmsDb(voice.left, 24000), 6.0);
+
+    Rig silent(vocoder::info());
+    silent.start();
+    Stereo nothing(48000);
+    const Stereo carrier = noise(48000, 0.5f);
+    silent.set("source", 2.0);
+    silent.run(nothing, 256, &carrier);
+    CHECK(peak(nothing.left) == 0.0f);
 }

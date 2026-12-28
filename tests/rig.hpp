@@ -10,6 +10,7 @@
 #include "bsp/core/presets.hpp"
 #include "bsp/dsp/denormals.hpp"
 #include "bsp/dsp/fft.hpp"
+#include "bsp/dsp/filters.hpp"
 #include "bsp/dsp/math.hpp"
 
 #define BELETH_DECLARE(name)  \
@@ -41,6 +42,10 @@ BELETH_DECLARE(saturator)
 BELETH_DECLARE(transient)
 BELETH_DECLARE(tone)
 BELETH_DECLARE(meter)
+BELETH_DECLARE(pitch)
+BELETH_DECLARE(spectral)
+BELETH_DECLARE(tune)
+BELETH_DECLARE(vocoder)
 
 namespace bsp::testing {
 
@@ -49,7 +54,8 @@ inline std::vector<const PluginInfo*> allPlugins() {
             &eq::info(),      &reverb::info(),    &multiband::info(), &synth::info(),      &convolver::info(),
             &notes::info(),   &velocity::info(),  &chord::info(),     &arp::info(),        &note_echo::info(),
             &steps::info(),   &control::info(),   &monitor::info(),   &chorus::info(),     &phaser::info(),
-            &tremolo::info(), &saturator::info(), &transient::info(), &tone::info(),       &meter::info()};
+            &tremolo::info(), &saturator::info(), &transient::info(), &tone::info(),       &meter::info(),
+            &pitch::info(),   &spectral::info(),  &tune::info(),      &vocoder::info()};
 }
 
 struct Stereo {

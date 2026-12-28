@@ -299,3 +299,46 @@ Controls that are not listed stay at their starting value.
 | **Podcast** | The usual advice for speech in stereo | Target -16.0 LUFS, Highest peak -1.0 dB |
 | **Television, Europe** | EBU R 128 | Target -23.0 LUFS, Highest peak -1.0 dB |
 | **Television, America** | ATSC A/85 | Target -24.0 LUFS, Highest peak -2.0 dB |
+
+## Beleth Pitch
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Octave below** | Mixed under the original, for bass and guitar | Voice 1 Semitones -12 st, Voice 1 Level -4.0 dB, Dry 0.0 dB |
+| **Octave above** | Shine for pads, guitars and choirs | Voice 1 Semitones 12 st, Voice 1 Level -9.0 dB, Dry 0.0 dB |
+| **Wide** | 9 cents up on the left and down on the right, the studio classic | Voice 1 Fine 9 ct, Voice 1 Balance -100, Voice 1 Level -6.0 dB, Voice 2 On On, Voice 2 Fine -9 ct, Voice 2 Balance 100, Voice 2 Level -6.0 dB, Dry 0.0 dB, Quality Fast |
+| **Fifth and octave** | Turns one note into a power chord | Voice 1 Semitones 7 st, Voice 1 Level -5.0 dB, Voice 2 On On, Voice 2 Semitones 12 st, Voice 2 Level -8.0 dB, Dry -2.0 dB |
+| **Whole tone down** | For a song that is too high to sing | Voice 1 Semitones -2 st, Keep formants On, Quality Fine |
+| **Deep voice** | Formants move too, so the speaker sounds bigger | Voice 1 Semitones -5 st |
+
+## Beleth Spectral
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Room noise** | Learn a second of the empty room first | Remove Learned noise, At most 12.0 dB |
+| **Hum and buzz** | Learn it first. Fine enough to leave what lies between the harmonics | Remove Learned noise, At most 24.0 dB, Detail Fine, To 5.00 kHz |
+| **Speech over a fan** | Finds steady noise by itself, in the pauses of the voice | Remove Steady noise, At most 14.0 dB, Sensitivity 1.0 dB |
+| **Tape hiss** | Works above 2 kHz only, where hiss lives | Remove Steady noise, At most 10.0 dB, From 2.00 kHz |
+| **Harsh vocal** | Holds back sharp tones between 2 and 8 kHz as they appear | Remove Resonances, At most 8.0 dB, From 2.00 kHz, To 8.00 kHz, Detail Fast |
+| **Ringing drums** | Turns down the long notes of drum shells | Remove Resonances, At most 12.0 dB, From 80.0 Hz, To 2.00 kHz, Sensitivity 2.0 dB |
+
+## Beleth Tune
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Silent tuner** | To tune between songs without being heard | Correct Off, Mute the sound On, Range Low |
+| **Natural vocal** | Slow enough to leave vibrato and slides alone | Correct On, Time to correct 120 ms, Amount 80 % |
+| **Tight vocal** | Clearly in tune, for modern pop | Correct On, Time to correct 25.0 ms |
+| **Robot steps** | Jumps from note to note, the famous effect | Correct On, Time to correct 0.00 ms |
+| **Bass guitar** | Fretless and fretted, down to a low C# | Correct On, Range Low, Time to correct 80.0 ms |
+
+## Beleth Vocoder
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Robot** | One low note. Send notes to the track to play it | Bands 16, Without notes A2, Wet -1.0 dB |
+| **Clear speech** | Many bands and fast followers, every word is understood | Bands 32, Release 20.0 ms, Consonants 60 % |
+| **Vintage** | Ten or so wide bands, as in the first musical vocoders | Wet -1.0 dB, Bands 12, Attack 5.00 ms, Release 60.0 ms, Consonants 20 % |
+| **Whisper** | Noise takes the place of the voice | Plays Noise, Bands 24, Release 25.0 ms, Consonants 0 % |
+| **Talking synth** | The sidechain plays: route a pad or guitar to it | Plays Sidechain, Bands 24 |
+| **Frozen vowels** | Slow release, so words melt into a pad | Bands 24, Attack 20.0 ms, Release 700 ms, Consonants 0 % |

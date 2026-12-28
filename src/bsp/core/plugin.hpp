@@ -91,6 +91,15 @@ public:
                 static_cast<double>(packed >> 24) * 0.001};
     }
 
+    // Curves worked out by the audio thread, such as spectra. What the points mean is up to the plugin.
+    static constexpr size_t kCurves = 3, kCurvePoints = 128;
+    void setCurve(size_t curve, size_t point, float value) {
+        curves_[curve * kCurvePoints + point].store(value, std::memory_order_relaxed);
+    }
+    float curve(size_t curve, size_t point) const {
+        return curves_[curve * kCurvePoints + point].load(std::memory_order_relaxed);
+    }
+
     void setSampleRate(double rate) { sampleRate_.store(rate, std::memory_order_relaxed); }
     double sampleRate() const { return sampleRate_.load(std::memory_order_relaxed); }
 
@@ -101,6 +110,7 @@ private:
     std::array<std::atomic<uint64_t>, 4> keys_{};
     std::array<std::atomic<uint64_t>, kLogSize> log_{};
     std::atomic<uint32_t> logPosition_{0};
+    std::array<std::atomic<float>, kCurves * kCurvePoints> curves_{};
     std::atomic<double> sampleRate_{48000.0};
 };
 
@@ -139,6 +149,7 @@ public:
 
     // Slow work (loading files...). Called on the main thread whenever wantsMainThread() returned true.
     virtual bool wantsMainThread() const { return false; }
+    // Text stored in params_ here is saved with the session.
     virtual void runOnMainThread() {}
 
     // Where plugins that send MIDI put it. Valid while audio runs.
@@ -172,6 +183,8 @@ struct PluginInfo {
     std::string description;
     bool instrument = false;
     bool noteEffect = false;  // Receives and sends MIDI, and passes audio through.
+    bool notesIn = false;     // An audio effect that also listens to MIDI...
+    bool notesOut = false;    // ...or also sends some.
     bool sidechain = false;
     std::vector<const char*> features;  // CLAP feature strings.
     std::vector<ParamInfo> params;
@@ -182,6 +195,9 @@ struct PluginInfo {
     // Optional button that loads a file; its path is stored under this text key.
     std::string fileKey;
     std::string fileLabel;
+
+    bool receivesNotes() const { return instrument || noteEffect || notesIn; }
+    bool sendsNotes() const { return noteEffect || notesOut; }
 };
 
 }  // namespace bsp

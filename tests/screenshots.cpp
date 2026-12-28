@@ -65,6 +65,12 @@ int main(int argc, char** argv) {
             rig.set("sustain", -10.0);
         } else if (name == "phaser") {
             rig.set("offset", 60.0);
+        } else if (name == "spectral") {
+            rig.set("job", 2.0);
+            rig.set("sensitivity", 6.0);
+        } else if (name == "tune") {
+            rig.set("correct", 1.0);
+            rig.set("scale", 1.0);
         } else if (name == "tone") {
             rig.set("on", 1.0);
         }
@@ -77,11 +83,23 @@ int main(int argc, char** argv) {
         editor.setPage(page);
         std::mt19937 random(5);
         float low = 0.0f;
+        double phase = 0.0, note = 57.0;
         for (int frame = 0; frame < 260; ++frame) {
-            // Something like a drum loop, so that meters and histories have a shape.
             Stereo audio = noise(1600, 1.0f, random());
             for (size_t i = 0; i < audio.size(); ++i) {
-                const float t = static_cast<float>((static_cast<size_t>(frame) * 1600 + i) % 24000) / 24000.0f;
+                const size_t at = static_cast<size_t>(frame) * 1600 + i;
+                if (name == "tune") {
+                    // A singer who slides and shakes a little.
+                    constexpr double kMelody[] = {57.0, 59.0, 60.0, 64.0, 62.0, 60.0};
+                    const double seconds = static_cast<double>(at) / 48000.0;
+                    const double wanted = kMelody[static_cast<size_t>(seconds * 1.4) % 6];
+                    note += 0.0003 * (wanted - 0.2 - note);
+                    phase += 440.0 * std::exp2((note + 0.3 * std::sin(34.0 * seconds) - 69.0) / 12.0) / 48000.0;
+                    audio.left[i] = audio.right[i] = 0.3f * static_cast<float>(std::sin(2.0 * kPi * phase));
+                    continue;
+                }
+                // Something like a drum loop, so that meters and histories have a shape.
+                const float t = static_cast<float>(at % 24000) / 24000.0f;
                 low += 0.08f * (audio.left[i] - low);
                 audio.left[i] = audio.right[i] = (2.2f * low + 0.15f * audio.left[i]) * std::exp(-6.0f * t);
             }

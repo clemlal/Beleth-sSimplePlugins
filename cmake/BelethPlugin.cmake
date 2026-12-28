@@ -12,12 +12,12 @@ function(beleth_embed target input symbol)
   target_sources(${target} PRIVATE "${output}")
 endfunction()
 
-# beleth_add_plugin(<folder> NAME "Beleth Thing" AU_CODE Thng [INSTRUMENT | NOTE_EFFECT])
+# beleth_add_plugin(<folder> NAME "Beleth Thing" AU_CODE Thng [INSTRUMENT | NOTE_EFFECT | NOTES_IN])
 #
 # Builds plugins/<folder>/<folder>.cpp, which must define `const PluginInfo& bsp::<folder>::info()`, in every format.
 # AU_CODE is four characters, unique in this project, and must never change once released.
 function(beleth_add_plugin folder)
-  cmake_parse_arguments(ARG "INSTRUMENT;NOTE_EFFECT" "NAME;AU_CODE" "" ${ARGN})
+  cmake_parse_arguments(ARG "INSTRUMENT;NOTE_EFFECT;NOTES_IN" "NAME;AU_CODE" "" ${ARGN})
   set(library beleth-${folder})
   add_library(${library} STATIC "${PROJECT_SOURCE_DIR}/plugins/${folder}/${folder}.cpp")
   target_link_libraries(${library} PUBLIC beleth-core PRIVATE beleth-warnings)
@@ -41,6 +41,8 @@ function(beleth_add_plugin folder)
     set(au_type aumu)
   elseif(ARG_NOTE_EFFECT)
     set(au_type aumi)
+  elseif(ARG_NOTES_IN)
+    set(au_type aumf)
   endif()
   make_clapfirst_plugins(
     TARGET_NAME ${library}

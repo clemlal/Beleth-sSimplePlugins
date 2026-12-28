@@ -23,6 +23,10 @@ beleth_add_plugin(saturator NAME "Beleth Saturator" AU_CODE Satu)
 beleth_add_plugin(transient NAME "Beleth Transient" AU_CODE Tran)
 beleth_add_plugin(tone NAME "Beleth Tone" AU_CODE Tone)
 beleth_add_plugin(meter NAME "Beleth Meter" AU_CODE Metr)
+beleth_add_plugin(pitch NAME "Beleth Pitch" AU_CODE Ptch)
+beleth_add_plugin(spectral NAME "Beleth Spectral" AU_CODE Spec)
+beleth_add_plugin(tune NAME "Beleth Tune" AU_CODE Tune)
+beleth_add_plugin(vocoder NAME "Beleth Vocoder" AU_CODE Voco NOTES_IN)
 
 # The convolver carries its impulse responses inside the binary, so there is nothing to install or lose.
 set(ir_folder "${PROJECT_SOURCE_DIR}/resources/ir")

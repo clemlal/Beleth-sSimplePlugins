@@ -10,7 +10,7 @@ target_include_directories(beleth_screenshots SYSTEM PRIVATE "${PROJECT_SOURCE_D
 # One CTest entry per group, so `ctest -j` runs them side by side.
 add_test(NAME core COMMAND beleth_test_core)
 foreach(group all_ trim_ gate_ echo_ compressor_ limiter_ eq_ reverb_ multiband_ synth_ convolver_ chorus_ phaser_ tremolo_
-        saturator_ transient_ tone_ meter_)
+        saturator_ transient_ tone_ meter_ pitch_ spectral_ tune_ vocoder_)
   add_test(NAME ${group} COMMAND beleth_test_plugins ${group})
 endforeach()
 add_test(NAME midi COMMAND beleth_test_midi)

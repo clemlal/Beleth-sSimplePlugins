@@ -176,7 +176,10 @@ private:
     }
 
     void onMainThread() {
-        if (processor_->wantsMainThread()) processor_->runOnMainThread();
+        if (!processor_->wantsMainThread()) return;
+        const uint32_t before = params_.textRevision();
+        processor_->runOnMainThread();
+        if (params_.textRevision() != before && hostState_ != nullptr) hostState_->mark_dirty(host_);
     }
 
     void serviceProcessor() {
@@ -308,7 +311,7 @@ private:
         collectUiEvents(process.out_events);
         sendMidi(*process.out_events, process.frames_count);
         if (processor_->wantsMainThread()) host_->request_callback(host_);
-        return info_.instrument || info_.noteEffect ? CLAP_PROCESS_CONTINUE : CLAP_PROCESS_TAIL;
+        return info_.receivesNotes() ? CLAP_PROCESS_CONTINUE : CLAP_PROCESS_TAIL;
     }
 
     void sendMidi(const clap_output_events_t& out, uint32_t frames) const {
@@ -508,7 +511,10 @@ const clap_plugin_audio_ports_t Instance::kAudioPorts = {
     }};
 
 const clap_plugin_note_ports_t Instance::kNotePorts = {
-    [](const clap_plugin_t* p, bool isInput) { return isInput || self(p).info_.noteEffect ? 1u : 0u; },
+    [](const clap_plugin_t* p, bool isInput) {
+        const PluginInfo& info = self(p).info_;
+        return (isInput ? info.receivesNotes() : info.sendsNotes()) ? 1u : 0u;
+    },
     [](const clap_plugin_t* plugin, uint32_t index, bool isInput, clap_note_port_info_t* out) {
         if (index >= kNotePorts.count(plugin, isInput)) return false;
         std::memset(out, 0, sizeof(*out));
@@ -614,7 +620,7 @@ const void* Instance::extension(const char* id) const {
     if (is(CLAP_EXT_PARAMS)) return &kParams;
     if (is(CLAP_EXT_STATE)) return &kState;
     if (is(CLAP_EXT_AUDIO_PORTS)) return &kAudioPorts;
-    if (is(CLAP_EXT_NOTE_PORTS)) return info_.instrument || info_.noteEffect ? &kNotePorts : nullptr;
+    if (is(CLAP_EXT_NOTE_PORTS)) return info_.receivesNotes() || info_.sendsNotes() ? &kNotePorts : nullptr;
     if (is(CLAP_EXT_LATENCY)) return &kLatency;
     if (is(CLAP_EXT_TAIL)) return &kTail;
     if (is(CLAP_EXT_GUI)) return &kGui;
