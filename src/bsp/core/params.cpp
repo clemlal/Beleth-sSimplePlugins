@@ -87,7 +87,10 @@ std::string ParamInfo::format(double value) const {
             return fixed(value, 1) + " dB";
         case Unit::Hertz:
             return value >= kShowsAsThousand ? fixed(value / 1000.0, 2) + " kHz"
-                                             : fixed(value, value < 99.95 ? 1 : 0) + " Hz";
+                                             : fixed(value, value < 9.995   ? 2
+                                                            : value < 99.95 ? 1
+                                                                            : 0) +
+                                                   " Hz";
         case Unit::Milliseconds:
             return value >= kShowsAsThousand ? fixed(value / 1000.0, 2) + " s"
                                              : fixed(value, decimalsFor(value)) + " ms";
@@ -97,6 +100,8 @@ std::string ParamInfo::format(double value) const {
         case Unit::Semitones: return fixed(value, isStepped() ? 0 : 1) + " st";
         case Unit::Cents: return fixed(value, 0) + " ct";
         case Unit::Beats: return fixed(value, 2) + " beats";
+        case Unit::Degrees: return fixed(value, 0) + "\u00b0";
+        case Unit::Loudness: return fixed(value, 1) + " LUFS";
         case Unit::Key: return keyName(static_cast<int>(value));
         case Unit::None: break;
     }

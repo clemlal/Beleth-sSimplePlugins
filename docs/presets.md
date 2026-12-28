@@ -223,3 +223,79 @@ Controls that are not listed stay at their starting value.
 | **Only notes** | Is the keyboard connected at all? | Controllers Off, Bend, pressure Off, Programs Off |
 | **Only controllers** | Which number does this knob send? | Notes Off, Bend, pressure Off, Programs Off |
 | **Everything** | With the clock, to check the sync of hardware | Clock, system On |
+
+## Beleth Chorus
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Synth chorus** | Opposite movement left and right, like 1980s polysynths | Voices 1, Delay 1.60 ms, Depth 3.60 ms, Rate 0.50 Hz, Movement Triangle, Left / right 180°, High cut 10.00 kHz |
+| **Ensemble** | Three voices and no dry sound, like string machines | Voices 3, Delay 5.00 ms, Depth 4.00 ms, Rate 0.65 Hz, Left / right 60°, Dry -inf dB, Wet 0.0 dB |
+| **Bass chorus** | Moves only what is above 250 Hz, so the low end stays solid | Voices 2, Delay 8.00 ms, Depth 2.50 ms, Rate 0.40 Hz, Low cut 250 Hz, Dry 0.0 dB, Wet -5.0 dB |
+| **Doubler** | Two takes a few hundredths of a second late, for vocals and guitars | Voices 2, Delay 18.0 ms, Depth 5.00 ms, Rate 0.25 Hz, Left / right 180°, Low cut 150 Hz, Dry 0.0 dB, Wet -8.0 dB |
+| **Flanger** | Under 5 ms with feedback: the comb filter you can hear sweeping | Voices 1, Delay 0.30 ms, Depth 4.00 ms, Rate 0.15 Hz, Movement Triangle, Left / right 30°, Feedback 60 % |
+| **Hollow flanger** | Negative feedback keeps the odd harmonics, for a pipe-like sound | Voices 1, Delay 0.30 ms, Depth 3.00 ms, Rate 0.12 Hz, Movement Triangle, Left / right 30°, Feedback -70 % |
+| **Vibrato** | Only the moving copy: 40 cents up and down, as wide as a singer's | Voices 1, Delay 1.00 ms, Depth 1.30 ms, Rate 5.50 Hz, Left / right 0°, Dry -inf dB, Wet 0.0 dB |
+
+## Beleth Phaser
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Slow four-stage** | Two notches and no feedback, the classic guitar pedal | Stages 4, Rate 0.25 Hz, Sweep from 200 Hz, Sweep to 2.00 kHz |
+| **Electric piano** | Six stages in opposite directions left and right, wide and gentle | Stages 6, Rate 0.60 Hz, Sweep from 300 Hz, Sweep to 3.00 kHz, Left / right 180°, Mix 40 % |
+| **Deep sweep** | Eight stages with feedback, over five octaves | Stages 8, Rate 0.10 Hz, Sweep from 150 Hz, Sweep to 5.00 kHz, Feedback 55 %, Left / right 30° |
+| **One bar** | One sweep per bar, in step with the song | Stages 4, Rate in Notes, Note length 1 bar, Sweep from 250 Hz, Sweep to 4.00 kHz, Feedback 35 % |
+| **Rotary wobble** | Fast and shallow, close to a spinning speaker | Stages 4, Rate 6.00 Hz, Sweep from 500 Hz, Sweep to 1.20 kHz, Left / right 90° |
+| **Pitch wobble** | Only the filtered sound: no notches, the phase alone bends the pitch | Stages 4, Rate 5.00 Hz, Sweep from 300 Hz, Sweep to 1.80 kHz, Mix 100 % |
+
+## Beleth Tremolo
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Guitar amp** | Both sides together at 5.5 Hz, like the tremolo of tube amplifiers | Rate 5.50 Hz, Depth 55 %, Output 2.0 dB |
+| **Electric piano** | The sound swings between left and right, like a stage piano | Rate 4.50 Hz, Shape Triangle, Depth 60 %, Left / right 180°, Output 2.0 dB |
+| **Slow auto-pan** | Drifts from side to side in eight seconds | Rate 0.12 Hz, Depth 70 %, Left / right 180°, Output 2.0 dB |
+| **Eighth note pulse** | One soft pulse per eighth note, in step with the song | Rate in Notes, Note length 1/8, Depth 70 %, Output 2.5 dB |
+| **Sixteenth note gate** | Cuts held chords and pads into a rhythm | Rate in Notes, Note length 1/8, Shape Square, Depth 100 %, Output 2.0 dB |
+| **Pump** | Ducks on every beat, as if a kick drum pushed it down | Rate in Notes, Note length 1/4, Shape Ramp up, Depth 80 %, Output 2.0 dB |
+
+## Beleth Saturator
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Tape warmth** | Rounds the peaks and a little treble, for a mix or a bus | Drive 7.0 dB, Even harmonics 10 %, High cut 16.00 kHz |
+| **Tube preamp** | Strong second harmonic, for vocals and bass that sound thin | Drive 11.0 dB, Even harmonics 60 %, High cut 14.00 kHz |
+| **Bass on small speakers** | Adds harmonics above 150 Hz, where phones can play them | Drive 20.0 dB, Even harmonics 50 %, Low cut 150 Hz, High cut 4.00 kHz, Mix 40 % |
+| **Drum crunch** | Hard clipping mixed under the clean drums | Curve Hard, Drive 22.0 dB, Low cut 80.0 Hz, High cut 9.00 kHz, Mix 35 % |
+| **Peak clipper** | Cuts only what goes above -3 dB, transparent on short drum hits | Curve Hard, Drive 3.0 dB, Keep the volume Off, Output -3.0 dB |
+| **Fuzz** | Nearly a square wave, with the harsh top removed | Curve Hard, Drive 38.0 dB, Even harmonics 25 %, Low cut 60.0 Hz, High cut 4.50 kHz, Output -3.0 dB |
+
+## Beleth Transient
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **More punch** | Louder hits for drums that sit too far back | Attack 6.0 dB, Output -2.0 dB |
+| **Dry the room** | Turns down what rings between the hits, such as room and spill | Sustain -14.0 dB, Attack length 30.0 ms |
+| **More room** | Brings the ringing up without a reverb | Attack -2.0 dB, Sustain 9.0 dB, Output -3.0 dB |
+| **Snappy snare** | Short crack up, tail down | Attack 8.0 dB, Sustain -6.0 dB, Attack length 12.0 ms, Output -2.0 dB |
+| **Softer pick** | Takes the click off picked guitar and slap bass | Attack -7.0 dB, Attack length 15.0 ms |
+| **Longer bass drum** | Holds the low note after the click | Sustain 10.0 dB, Attack length 60.0 ms, Output -2.0 dB |
+
+## Beleth Tone
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Line-up tone, -18 dB** | 1 kHz at the European alignment level, EBU R 68 | On On, Level -18.0 dB |
+| **Line-up tone, -20 dB** | 1 kHz at the American alignment level, SMPTE RP 155 | On On, Level -20.0 dB |
+| **Speaker level** | Set each speaker in turn to the same sound level | On On, Signal Pink noise, Level -20.0 dB, Sides Left |
+| **Speaker wiring** | If this sounds fuller than both sides, one is wired backwards | On On, Signal Pink noise, Level -20.0 dB, Sides Opposite |
+| **Sweep** | 20 Hz to 20 kHz in ten seconds, to find rattles and room resonances | On On, Signal Sweep, Level -20.0 dB, Sweep time 10.00 s |
+| **Tuning note** | The A at 440 Hz | On On, Frequency 440 Hz, Level -20.0 dB |
+
+## Beleth Meter
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Music streaming** | Most services turn louder songs down to about -14 LUFS | Target -14.0 LUFS, Highest peak -1.0 dB |
+| **Podcast** | The usual advice for speech in stereo | Target -16.0 LUFS, Highest peak -1.0 dB |
+| **Television, Europe** | EBU R 128 | Target -23.0 LUFS, Highest peak -1.0 dB |
+| **Television, America** | ATSC A/85 | Target -24.0 LUFS, Highest peak -2.0 dB |

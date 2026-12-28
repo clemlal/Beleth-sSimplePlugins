@@ -9,6 +9,7 @@
 
 #include "bsp/core/presets.hpp"
 #include "bsp/dsp/denormals.hpp"
+#include "bsp/dsp/fft.hpp"
 #include "bsp/dsp/math.hpp"
 
 #define BELETH_DECLARE(name)  \
@@ -33,14 +34,22 @@ BELETH_DECLARE(note_echo)
 BELETH_DECLARE(steps)
 BELETH_DECLARE(control)
 BELETH_DECLARE(monitor)
+BELETH_DECLARE(chorus)
+BELETH_DECLARE(phaser)
+BELETH_DECLARE(tremolo)
+BELETH_DECLARE(saturator)
+BELETH_DECLARE(transient)
+BELETH_DECLARE(tone)
+BELETH_DECLARE(meter)
 
 namespace bsp::testing {
 
 inline std::vector<const PluginInfo*> allPlugins() {
-    return {&trim::info(),  &gate::info(),     &echo::info(),      &compressor::info(), &limiter::info(),
-            &eq::info(),    &reverb::info(),   &multiband::info(), &synth::info(),      &convolver::info(),
-            &notes::info(), &velocity::info(), &chord::info(),     &arp::info(),        &note_echo::info(),
-            &steps::info(), &control::info(),  &monitor::info()};
+    return {&trim::info(),    &gate::info(),      &echo::info(),      &compressor::info(), &limiter::info(),
+            &eq::info(),      &reverb::info(),    &multiband::info(), &synth::info(),      &convolver::info(),
+            &notes::info(),   &velocity::info(),  &chord::info(),     &arp::info(),        &note_echo::info(),
+            &steps::info(),   &control::info(),   &monitor::info(),   &chorus::info(),     &phaser::info(),
+            &tremolo::info(), &saturator::info(), &transient::info(), &tone::info(),       &meter::info()};
 }
 
 struct Stereo {
@@ -213,5 +222,34 @@ inline double toneDb(const std::vector<float>& x, double hz, double rate, size_t
     }
     return 20.0 * std::log10(2.0 * std::hypot(re, im) / weight + 1e-12);
 }
+
+// Average spectrum of a long signal, for noise.
+class FftBands {
+public:
+    explicit FftBands(const std::vector<float>& x) : power_(kSize / 2 + 1) {
+        RealFft fft(kSize);
+        std::vector<float> frame(kSize), re(fft.bins()), im(fft.bins());
+        for (size_t at = 0; at + kSize <= x.size(); at += kSize / 2) {
+            for (uint32_t i = 0; i < kSize; ++i)
+                frame[i] = x[at + i] * static_cast<float>(0.5 - 0.5 * std::cos(2.0 * kPi * i / kSize));
+            fft.forward(frame.data(), re.data(), im.data());
+            for (size_t k = 0; k < power_.size(); ++k) power_[k] += static_cast<double>(re[k] * re[k] + im[k] * im[k]);
+        }
+    }
+    // Energy between two frequencies, on a scale without a fixed zero.
+    double bandDb(double low, double high, double rate = 48000.0) const {
+        double sum = 1e-20;
+        for (size_t k = 0; k < power_.size(); ++k) {
+            const double hz = static_cast<double>(k) * rate / kSize;
+            if (hz >= low && hz < high) sum += power_[k];
+        }
+        return 10.0 * std::log10(sum);
+    }
+    double octaveDb(double hz) const { return bandDb(hz / std::sqrt(2.0), hz * std::sqrt(2.0)); }
+
+private:
+    static constexpr uint32_t kSize = 16384;
+    std::vector<double> power_;
+};
 
 }  // namespace bsp::testing

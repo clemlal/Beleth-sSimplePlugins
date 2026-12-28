@@ -11,7 +11,7 @@ class DelayLine {
 public:
     void prepare(uint32_t maxDelay) {
         uint32_t size = 1;
-        while (size < maxDelay + 4) size <<= 1;
+        while (size < maxDelay + 5) size <<= 1;
         buffer_.assign(size, 0.0f);
         mask_ = size - 1;
         write_ = 0;
@@ -27,7 +27,15 @@ public:
         const float a = read(whole), b = read(whole + 1);
         return a + fraction * (b - a);
     }
-    uint32_t capacity() const { return mask_ > 2 ? mask_ - 2 : 0; }
+    // Third-order Lagrange interpolation, which keeps the treble of moving delays. Needs a delay of at least 1.
+    float readCubic(float delay) const {
+        const auto whole = static_cast<uint32_t>(delay);
+        const float x = delay - static_cast<float>(whole);
+        const float a = read(whole - 1), b = read(whole), c = read(whole + 1), d = read(whole + 2);
+        return b * (1.0f + x) * (1.0f - x) * (1.0f - 0.5f * x) + c * x * (1.0f + x) * (1.0f - 0.5f * x) +
+               x * (1.0f - x) * (a * (x - 2.0f) / 6.0f - d * (1.0f + x) / 6.0f);
+    }
+    uint32_t capacity() const { return mask_ > 3 ? mask_ - 3 : 0; }
 
 private:
     std::vector<float> buffer_ = std::vector<float>(4, 0.0f);

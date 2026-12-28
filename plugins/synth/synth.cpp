@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Small polyphonic synthesiser: four mixed waves and an envelope.
-// Band-limiting: V. Valimaki and A. Huovilainen, "Antialiasing Oscillators in Subtractive Synthesis", IEEE SPM, 2007.
 #include <clap/plugin-features.h>
 
 #include "bsp/core/plugin.hpp"
 #include "bsp/dsp/math.hpp"
+#include "bsp/dsp/oscillator.hpp"
 #include "bsp/gui/graphs.hpp"
 
 namespace bsp::synth {
@@ -27,19 +27,6 @@ enum Id : uint32_t {
     kRelease,
     kVolume
 };
-
-// Correction that rounds off a waveform step, spread over the two samples around it.
-double polyBlep(double phase, double step) {
-    if (phase < step) {
-        const double t = phase / step;
-        return t + t - t * t - 1.0;
-    }
-    if (phase > 1.0 - step) {
-        const double t = (phase - 1.0) / step;
-        return t * t + t + t + 1.0;
-    }
-    return 0.0;
-}
 
 struct Voice {
     enum class Stage { Off, Attack, Decay, Release };
@@ -142,19 +129,12 @@ public:
                 }
                 if (v.stage == Voice::Stage::Off) break;
 
-                // All four waves start rising from zero phase, so mixing them adds up instead of cancelling.
                 double sample = 0.0;
                 if (sine > 0.0f) sample += static_cast<double>(sine) * std::sin(2.0 * kPi * v.phase);
-                if (triangle > 0.0f)
-                    sample +=
-                        static_cast<double>(triangle) * (1.0 - 4.0 * std::fabs(std::fmod(v.phase + 0.25, 1.0) - 0.5));
-                if (saw > 0.0f) sample += static_cast<double>(saw) * (1.0 - 2.0 * v.phase + polyBlep(v.phase, step));
-                if (square > 0.0f) {
-                    double p = v.phase - width;
-                    if (p < 0.0) p += 1.0;
-                    const double wave = (v.phase < width ? 1.0 : -1.0) + polyBlep(v.phase, step) - polyBlep(p, step);
-                    sample += static_cast<double>(square) * (wave - (2.0 * width - 1.0));  // Without its DC offset.
-                }
+                if (triangle > 0.0f) sample += static_cast<double>(triangle) * triangleWave(v.phase, step);
+                if (saw > 0.0f) sample += static_cast<double>(saw) * sawWave(v.phase, step);
+                if (square > 0.0f)  // Without its DC offset.
+                    sample += static_cast<double>(square) * (squareWave(v.phase, step, width) - (2.0 * width - 1.0));
                 block.out[0][i] += static_cast<float>(sample) * v.envelope * loudness;
                 v.phase += step;
                 if (v.phase >= 1.0) v.phase -= 1.0;

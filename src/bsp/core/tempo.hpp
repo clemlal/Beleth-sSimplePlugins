@@ -83,4 +83,51 @@ private:
     bool following_ = false;
 };
 
+enum class Wave { Sine, Triangle, Square, RampUp, RampDown };
+inline std::vector<std::string> waveNames() { return {"Sine", "Triangle", "Square", "Ramp up", "Ramp down"}; }
+
+// One turn of a slow wave, from -1 to 1. Phase runs from 0 to 1, and any whole number may be added to it.
+inline double waveAt(Wave wave, double phase) {
+    phase -= std::floor(phase);
+    switch (wave) {
+        case Wave::Triangle: return 1.0 - 4.0 * std::fabs(phase < 0.75 ? phase - 0.25 : phase - 1.25);
+        case Wave::Square: return phase < 0.5 ? 1.0 : -1.0;
+        case Wave::RampUp: return 2.0 * phase - 1.0;
+        case Wave::RampDown: return 1.0 - 2.0 * phase;
+        case Wave::Sine: break;
+    }
+    return std::sin(6.283185307179586 * phase);
+}
+
+// The phase of a slow wave. Turns at a rate in Hz, or once per note length and then in step with the song.
+class SlowClock {
+public:
+    // Three parameters with ids in a row: Hz or notes, the rate, and the note length.
+    static std::vector<ParamInfo> params(uint32_t firstId, double min, double max, double def, int note) {
+        return {choice(firstId, "sync", "Rate in", {"Hz", "Notes"}, 0),
+                hertz(firstId + 1, "rate", "Rate", min, max, def),
+                choice(firstId + 2, "note", "Note length", noteLengthNames(), note)};
+    }
+    void restart() { phase_ = 0.0; }
+    void begin(const ParamStore& params, uint32_t firstId, const AudioBlock& block, double sampleRate) {
+        if (!params.on(firstId)) {
+            step_ = params.get(firstId + 1) / sampleRate;
+            return;
+        }
+        const double beats = kNoteLengths[params.geti(firstId + 2)].beats;
+        step_ = block.tempo / 60.0 / sampleRate / beats;
+        if (block.playing) phase_ = block.beat / beats - std::floor(block.beat / beats);
+    }
+    double next() {
+        const double phase = phase_;
+        phase_ += step_;
+        if (phase_ >= 1.0) phase_ -= 1.0;
+        return phase;
+    }
+    double phase() const { return phase_; }
+
+private:
+    double phase_ = 0.0, step_ = 0.0;
+};
+
 }  // namespace bsp

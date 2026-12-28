@@ -139,10 +139,24 @@ TEST(all_report_their_real_latency) {
                 if (std::fabs(audio.left[i]) > std::fabs(audio.left[loudest])) loudest = i;
             CHECK(loudest - 1000 == rig.processor->latency(48000.0));
         }
+    // Everything else has none, except where the job cannot be done without.
     for (const PluginInfo* plugin : allPlugins()) {
         if (plugin == &limiter::info()) continue;
+        const bool needsSome = plugin == &saturator::info();
         Rig rig(*plugin);
-        CHECK(rig.processor->latency(48000.0) == 0);  // Zero latency unless the user asks for lookahead.
+        CHECK((rig.processor->latency(48000.0) > 0) == needsSome);
+        if (!needsSome) continue;
+        // A short bump, smooth enough to pass through any filter in one piece.
+        rig.start();
+        const uint32_t latency = rig.processor->latency(48000.0);
+        Stereo audio(latency + 9600);
+        for (size_t i = 0; i < audio.size(); ++i) {
+            const double t = (static_cast<double>(i) - 4800.0) / 24.0;
+            audio.left[i] = audio.right[i] = 0.2f * static_cast<float>(std::exp(-t * t));
+        }
+        rig.run(audio);
+        const auto loudest = std::max_element(audio.left.begin(), audio.left.end()) - audio.left.begin();
+        CHECK_NEAR(static_cast<double>(loudest) - 4800.0, static_cast<double>(latency), 1.0);
     }
 }
 
@@ -529,3 +543,318 @@ TEST(convolver_changes_space_without_a_click) {
 }
 
 int main(int argc, char** argv) { return check::runAll(argc, argv); }
+
+// Frequency of a clean tone around a moment, in Hz, from the time between its upward zero crossings.
+static double toneHz(const std::vector<float>& x, size_t from, double rate = 48000.0) {
+    double first = -1.0, last = -1.0;
+    int periods = -1;
+    for (size_t i = from; i + 1 < x.size() && periods < 4; ++i) {
+        if (x[i] >= 0.0f || x[i + 1] < 0.0f) continue;
+        const double at = static_cast<double>(i) + static_cast<double>(x[i] / (x[i] - x[i + 1]));
+        if (first < 0.0) first = at;
+        last = at;
+        ++periods;
+    }
+    return periods < 1 ? 0.0 : periods * rate / (last - first);
+}
+
+TEST(chorus_vibrato_moves_as_described) {
+    Rig rig(chorus::info());
+    rig.load("Vibrato");
+    rig.start();
+    Stereo audio = sine(48000, 1000.0, 0.5f);
+    rig.run(audio);
+    double highest = 0.0, lowest = 1e9;
+    for (size_t at = 4800; at < 43000; at += 50) {
+        highest = std::max(highest, toneHz(audio.left, at));
+        lowest = std::min(lowest, toneHz(audio.left, at));
+    }
+    CHECK_NEAR(1200.0 * std::log2(highest / 1000.0), 40.0, 4.0);
+    CHECK_NEAR(1200.0 * std::log2(lowest / 1000.0), -40.0, 4.0);
+}
+
+TEST(chorus_comb_and_stability) {
+    // One still copy, 1 ms late and as loud as the original, removes 500 Hz and doubles 1 kHz.
+    for (const auto& [hz, wanted] : {std::pair{500.0, -300.0}, {1000.0, 0.0}}) {
+        Rig rig(chorus::info());
+        for (const auto& [key, value] :
+             {std::pair{"voices", 1.0}, {"delay", 1.0}, {"depth", 0.0}, {"dry", 0.0}, {"wet", 0.0}})
+            rig.set(key, value);
+        rig.start();
+        Stereo audio = sine(48000, hz, 0.5f);
+        rig.run(audio);
+        const double db = toneDb(audio.left, hz, 48000.0, 4800);
+        CHECK(wanted < -100.0 ? db < -60.0 : std::fabs(db - wanted) < 0.05);
+    }
+    for (const double feedback : {-95.0, 95.0}) {
+        Rig rig(chorus::info());
+        rig.set("voices", 6.0);
+        rig.set("feedback", feedback);
+        rig.start();
+        Stereo audio = noise(48000 * 8, 0.25f);
+        rig.run(audio);
+        CHECK(peak(audio.left) < 6.0f);
+    }
+}
+
+TEST(phaser_notches_are_where_theory_puts_them) {
+    // Four stages turn the phase by 180 and 540 degrees at tan(22.5) and tan(67.5) times the corner frequency.
+    const double corner = std::tan(kPi * 1000.0 / 48000.0);
+    for (const double ratio : {std::tan(kPi / 8.0), std::tan(3.0 * kPi / 8.0), 1.0}) {
+        Rig rig(phaser::info());
+        rig.set("from", 1000.0);
+        rig.set("to", 1000.0);
+        rig.start();
+        const double hz = std::atan(corner * ratio) * 48000.0 / kPi;
+        Stereo audio = sine(48000, hz, 0.5f);
+        rig.run(audio);
+        const double db = toneDb(audio.left, hz, 48000.0, 4800);
+        CHECK(ratio == 1.0 ? std::fabs(db + 6.02) < 0.05 : db < -60.0);
+    }
+}
+
+TEST(phaser_stays_stable) {
+    for (const double feedback : {-90.0, 90.0}) {
+        Rig rig(phaser::info());
+        rig.set("stages", 5.0);
+        rig.set("feedback", feedback);
+        rig.set("rate", 10.0);
+        rig.set("mix", 100.0);
+        rig.start();
+        Stereo audio = noise(48000 * 4, 0.25f);
+        rig.run(audio);
+        CHECK(peak(audio.left) < 3.0f);
+        CHECK(rmsDb(audio.left, 48000) < -10.0);
+    }
+}
+
+TEST(tremolo_shapes) {
+    Rig rig(tremolo::info());
+    rig.set("rate", 2.0);
+    rig.set("depth", 80.0);
+    rig.set("offset", 180.0);
+    rig.start();
+    Stereo audio(48000);
+    for (size_t i = 0; i < audio.size(); ++i) audio.left[i] = audio.right[i] = 1.0f;
+    rig.run(audio);
+    float highest = 0.0f, lowest = 1.0f, worst = 0.0f;
+    for (size_t i = 0; i < audio.size(); ++i) {
+        highest = std::max(highest, audio.left[i]);
+        lowest = std::min(lowest, audio.left[i]);
+        worst = std::max(worst, std::fabs(audio.left[i] + audio.right[i] - 1.2f));
+    }
+    CHECK_NEAR(highest, 1.0, 1e-3);
+    CHECK_NEAR(lowest, 0.2, 1e-3);
+    CHECK_NEAR(worst, 0.0, 1e-3);  // Panning keeps the sum of both sides steady.
+}
+
+TEST(tremolo_follows_the_song) {
+    // Square eighths: on for the first sixteenth, off for the second, wherever the song is.
+    for (const double start : {0.0, 8.25}) {
+        Rig rig(tremolo::info());
+        rig.load("Sixteenth note gate");
+        rig.set("output", 0.0);
+        rig.start();
+        AudioBlock block;
+        std::vector<float> ones(9000, 1.0f), left(9000), right(9000);
+        block.in[0] = block.in[1] = ones.data();
+        block.out[0] = left.data();
+        block.out[1] = right.data();
+        block.frames = 9000;  // A sixteenth lasts 6000 samples at 120 beats per minute.
+        block.playing = true;
+        block.beat = start;
+        rig.processor->process(block);
+        CHECK_NEAR(left[5900], start == 0.0 ? 1.0 : 0.0, 0.01);
+        CHECK_NEAR(left[6500], start == 0.0 ? 0.0 : 1.0, 0.01);
+    }
+}
+
+TEST(saturator_is_clean_at_low_level_and_keeps_the_volume) {
+    Rig quiet(saturator::info());
+    quiet.set("drive", 0.0);
+    quiet.set("match", 0.0);
+    quiet.start();
+    Stereo audio = sine(48000, 1000.0, 0.01f);
+    quiet.run(audio);
+    CHECK_NEAR(toneDb(audio.left, 1000.0, 48000.0, 4800), -40.0, 0.01);
+    CHECK(toneDb(audio.left, 3000.0, 48000.0, 4800) < -110.0);
+
+    for (const double shape : {0.0, 1.0})
+        for (const double drive : {0.0, 12.0, 24.0, 40.0})
+            for (const double even : {0.0, 80.0}) {
+                Rig rig(saturator::info());
+                rig.set("shape", shape);
+                rig.set("drive", drive);
+                rig.set("even", even);
+                rig.start();
+                audio = sine(48000, 200.0, 0.25f);
+                const double before = rmsDb(audio.left, 9600);
+                rig.run(audio);
+                CHECK_NEAR(rmsDb(audio.left, 9600), before, 0.3);
+            }
+}
+
+TEST(saturator_harmonics) {
+    for (const double even : {0.0, 60.0}) {
+        Rig rig(saturator::info());
+        rig.set("drive", 12.0);
+        rig.set("even", even);
+        rig.start();
+        Stereo audio = sine(48000, 500.0, 0.25f);
+        rig.run(audio);
+        const double second = toneDb(audio.left, 1000.0, 48000.0, 9600),
+                     third = toneDb(audio.left, 1500.0, 48000.0, 9600);
+        CHECK(third > -45.0);
+        CHECK(even > 0.0 ? second > -35.0 : second < -100.0);
+    }
+}
+
+TEST(saturator_aliasing_is_low) {
+    // The harmonics of 5 kHz are multiples of 5 kHz. Everything else that is a multiple of 1 kHz has folded back.
+    for (const double shape : {0.0, 1.0, 2.0}) {
+        Rig rig(saturator::info());
+        rig.set("shape", shape);
+        rig.set("drive", shape == 2.0 ? 12.0 : 24.0);
+        rig.set("match", 0.0);
+        rig.start();
+        Stereo audio = sine(48000, 5000.0, 0.5f);
+        rig.run(audio);
+        double worst = -300.0;
+        for (int hz = 1000; hz < 20000; hz += 1000)
+            if (hz % 5000 != 0) worst = std::max(worst, toneDb(audio.left, hz, 48000.0, 9600));
+        // Hard clipping this far is nearly a square wave. Its 37th harmonic is the first to fold back, at about -60 dB.
+        CHECK(worst < (shape == 1.0 ? -60.0 : -75.0));
+    }
+}
+
+TEST(transient_moves_attack_and_sustain) {
+    // A drum-like burst: a loud start, then a quieter ring.
+    const auto hit = [](const char* key, double db) {
+        Rig rig(transient::info());
+        rig.set(key, db);
+        rig.start();
+        Stereo audio = sine(48000, 400.0, 1.0f);
+        for (size_t i = 0; i < audio.size(); ++i) {
+            const auto t = static_cast<float>(i) / 48000.0f - 0.2f;
+            audio.left[i] *= t < 0.0f ? 0.0f : 0.5f * std::exp(-8.0f * t);
+            audio.right[i] = audio.left[i];
+        }
+        rig.run(audio);
+        return std::pair{rmsDb(audio.left, 9700, 10000), rmsDb(audio.left, 21000, 26000)};
+    };
+    const auto plain = hit("attack", 0.0), punch = hit("attack", 9.0), dry = hit("sustain", -12.0);
+    CHECK_NEAR(punch.first - plain.first, 9.0, 1.0);
+    CHECK_NEAR(punch.second - plain.second, 0.0, 0.5);
+    CHECK_NEAR(dry.first - plain.first, 0.0, 0.5);
+    CHECK(dry.second - plain.second < -6.0 && dry.second - plain.second > -12.1);
+}
+
+TEST(transient_leaves_steady_sound_alone) {
+    for (const double hz : {45.0, 80.0, 1000.0}) {
+        Rig rig(transient::info());
+        rig.set("attack", 15.0);
+        rig.set("sustain", 24.0);
+        rig.start();
+        Stereo audio = sine(48000 * 3, hz, 0.3f);
+        rig.run(audio);
+        CHECK_NEAR(toneDb(audio.left, hz, 48000.0, 96000), 20.0 * std::log10(0.3), 0.1);
+        CHECK(toneDb(audio.left, 3.0 * hz, 48000.0, 96000) < -60.0);
+    }
+}
+
+TEST(tone_levels_are_exact) {
+    const auto play = [](std::initializer_list<std::pair<const char*, double>> settings, double seconds) {
+        Rig rig(tone::info());
+        rig.set("on", 1.0);
+        for (const auto& [key, value] : settings) rig.set(key, value);
+        rig.start();
+        Stereo audio(static_cast<size_t>(seconds * 48000.0));
+        rig.run(audio);
+        return audio;
+    };
+    CHECK_NEAR(toneDb(play({}, 1.0).left, 1000.0, 48000.0), -20.0, 0.01);
+    CHECK_NEAR(rmsDb(play({{"signal", 4.0}}, 5.0).left), -20.0, 0.1);
+    const Stereo pink = play({{"signal", 5.0}, {"sides", 3.0}}, 20.0);
+    CHECK_NEAR(rmsDb(pink.left), -20.0, 0.5);
+    for (size_t i = 0; i < 1000; ++i) CHECK(pink.left[i] == -pink.right[i]);
+    // The same energy in every octave.
+    FftBands bands(pink.left);
+    for (const double hz : {40.0, 160.0, 640.0, 2560.0, 10240.0})
+        CHECK_NEAR(bands.octaveDb(hz), bands.octaveDb(1280.0), 0.8);
+    // Half way through, a sweep is at the geometric middle of its range.
+    CHECK_NEAR(toneHz(play({{"signal", 6.0}, {"sweep", 10.0}}, 6.0).left, 240000), std::sqrt(20.0 * 20000.0), 3.0);
+}
+
+namespace {
+// Steps of a 1 kHz tone on both sides: level in dB, then length in seconds.
+Stereo toneSteps(std::initializer_list<std::pair<double, double>> parts) {
+    size_t frames = 0;
+    for (const auto& part : parts) frames += static_cast<size_t>(part.second * 48000.0);
+    Stereo s = sine(frames, 1000.0, 1.0f);
+    size_t at = 0;
+    for (const auto& [db, seconds] : parts)
+        for (const size_t end = at + static_cast<size_t>(seconds * 48000.0); at < end; ++at) {
+            s.left[at] *= static_cast<float>(std::pow(10.0, db / 20.0));
+            s.right[at] = s.left[at];
+        }
+    return s;
+}
+}  // namespace
+
+// Test signals of EBU Tech 3341, with the tolerance it asks for.
+TEST(meter_reads_like_ebu_3341) {
+    const auto loudness = [](Stereo audio, size_t reading) {
+        Rig rig(meter::info());
+        rig.start();
+        rig.run(audio, 480);
+        return static_cast<double>(rig.telemetry.meter(reading));
+    };
+    for (const size_t reading : {0u, 1u, 2u}) {
+        CHECK_NEAR(loudness(toneSteps({{-23.0, 20.0}}), reading), -23.0, 0.1);
+        CHECK_NEAR(loudness(toneSteps({{-33.0, 20.0}}), reading), -33.0, 0.1);
+    }
+    CHECK_NEAR(loudness(toneSteps({{-36.0, 10.0}, {-23.0, 60.0}, {-36.0, 10.0}}), 2), -23.0, 0.1);
+    CHECK_NEAR(loudness(toneSteps({{-72.0, 10.0}, {-36.0, 10.0}, {-23.0, 60.0}, {-36.0, 10.0}, {-72.0, 10.0}}), 2),
+               -23.0, 0.1);
+    CHECK_NEAR(loudness(toneSteps({{-26.0, 20.0}, {-20.0, 20.1}, {-26.0, 20.0}}), 2), -23.0, 0.1);
+    // A quarter of the sample rate, sampled between its peaks.
+    Stereo between(48000);
+    for (size_t i = 0; i < between.size(); ++i)
+        between.left[i] = between.right[i] =
+            0.5f * static_cast<float>(std::sin(kPi * 0.5 * static_cast<double>(i) + kPi / 4.0));
+    const double truePeak = loudness(between, 4);
+    CHECK(truePeak > -6.02 - 0.4 && truePeak < -6.02 + 0.2);
+}
+
+TEST(meter_range_like_ebu_3342) {
+    const auto range = [](Stereo audio) {
+        Rig rig(meter::info());
+        rig.start();
+        rig.run(audio, 480);
+        return static_cast<double>(rig.telemetry.meter(3));
+    };
+    CHECK_NEAR(range(toneSteps({{-20.0, 20.0}, {-30.0, 20.0}})), 10.0, 1.0);
+    CHECK_NEAR(range(toneSteps({{-20.0, 20.0}, {-15.0, 20.0}})), 5.0, 1.0);
+    CHECK_NEAR(range(toneSteps({{-40.0, 20.0}, {-20.0, 20.0}})), 20.0, 1.0);
+    CHECK_NEAR(range(toneSteps({{-50.0, 20.0}, {-35.0, 20.0}, {-20.0, 20.0}, {-35.0, 20.0}, {-50.0, 20.0}})), 15.0,
+               1.0);
+}
+
+TEST(meter_reads_correlation_and_starts_again) {
+    Rig rig(meter::info());
+    rig.start();
+    Stereo audio = sine(96000, 300.0, 0.5f);
+    for (float& v : audio.right) v = -v;
+    const Stereo before = audio;
+    rig.run(audio);
+    CHECK(audio.left == before.left && audio.right == before.right);
+    CHECK_NEAR(rig.telemetry.meter(5), -1.0, 0.01);
+    CHECK(rig.telemetry.meter(2) > -10.0f);
+    rig.set("measure", 0.0);
+    Stereo pause(4800);
+    rig.run(pause);
+    CHECK(rig.telemetry.meter(2) > -10.0f);  // The result stays to be read.
+    rig.set("measure", 1.0);
+    rig.run(pause);
+    CHECK(rig.telemetry.meter(2) < -100.0f);
+}

@@ -13,7 +13,21 @@
 
 namespace bsp {
 
-enum class Unit { None, Decibel, Hertz, Milliseconds, Seconds, Percent, Ratio, Semitones, Cents, Beats, Key };
+enum class Unit {
+    None,
+    Decibel,
+    Hertz,
+    Milliseconds,
+    Seconds,
+    Percent,
+    Ratio,
+    Semitones,
+    Cents,
+    Beats,
+    Key,
+    Degrees,
+    Loudness
+};
 enum class Scale { Linear, Log, Stepped };
 
 struct ParamInfo {

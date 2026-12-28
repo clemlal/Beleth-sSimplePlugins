@@ -60,6 +60,13 @@ int main(int argc, char** argv) {
             rig.set("tap2_on", 1.0);
             rig.set("tap2_pan", 60.0);
             rig.set("tap2_level", -6.0);
+        } else if (name == "transient") {
+            rig.set("attack", 6.0);
+            rig.set("sustain", -10.0);
+        } else if (name == "phaser") {
+            rig.set("offset", 60.0);
+        } else if (name == "tone") {
+            rig.set("on", 1.0);
         }
         rig.start();
         for (const int key : {48, 60, 63, 67}) rig.processor->midi(MidiMessage::noteOn(0, key, 100));

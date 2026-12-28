@@ -92,7 +92,7 @@ bool HistoryGraph::tick(GraphContext& context) {
     level_[position_] = context.telemetry.meter(0);
     gain_[position_] = context.telemetry.meter(1);
     // Stop repainting once a silent graph has scrolled completely clear.
-    idle_ = level_[position_] > -90.0f || gain_[position_] < -0.05f ? 0 : idle_ + 1;
+    idle_ = level_[position_] > -90.0f || std::fabs(gain_[position_]) > 0.05f ? 0 : idle_ + 1;
     position_ = (position_ + 1) % kLength;
     return idle_ <= kLength;
 }
@@ -106,7 +106,8 @@ void HistoryGraph::paint(Canvas& canvas, Rect area, GraphContext& context) {
         const size_t slot = (position_ + i) % kLength;
         const float x = area.x + area.w * static_cast<float>(i) / static_cast<float>(kLength - 1);
         level.push_back({x, scale.y(area, level_[slot])});
-        gain.push_back({x, scale.y(area, gain_[slot])});
+        gain.push_back({x, gainRange_ > 0.0f ? area.centerY() - 0.5f * area.h * gain_[slot] / gainRange_
+                                             : scale.y(area, gain_[slot])});
     }
     canvas.fillToBase(level, area.bottom(), theme::level.withAlpha(0.35f));
     canvas.polyline(level, theme::level, 1.0f);

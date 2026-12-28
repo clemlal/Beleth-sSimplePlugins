@@ -103,8 +103,9 @@ OSStatus midiSent(void* user, const AudioTimeStamp* block, UInt32, const MIDIPac
         for (UInt32 b = 0; b + 1 < packet->length;) {
             const UInt8 status = packet->data[b];
             const bool two = (status & 0xE0) == 0xC0;
-            static_cast<Unit*>(user)->sent.push_back({block->mSampleTime + static_cast<double>(packet->timeStamp), status,
-                                                      packet->data[b + 1], two ? UInt8{0} : packet->data[b + 2]});
+            static_cast<Unit*>(user)->sent.push_back({block->mSampleTime + static_cast<double>(packet->timeStamp),
+                                                      status, packet->data[b + 1],
+                                                      two ? UInt8{0} : packet->data[b + 2]});
             b += two ? 2 : 3;
         }
     }
