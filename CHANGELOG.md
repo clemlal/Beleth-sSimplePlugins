@@ -4,7 +4,7 @@ This project follows [Semantic Versioning](https://semver.org). Until 1.0, param
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-28
+## [0.1.0] - 2026-12-29
 
 First release: 34 plugins as CLAP and VST3 on macOS, Windows and Linux, and as Audio Units on macOS.
 

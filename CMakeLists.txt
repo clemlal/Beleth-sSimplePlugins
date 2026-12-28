@@ -9,7 +9,7 @@ if(WIN32)
 endif()
 
 project(BelethSimplePlugins VERSION 0.1.0 DESCRIPTION "Simple, free, low-latency audio plugins"
-        HOMEPAGE_URL "https://github.com/clemlal/beleth-simple-plugins" LANGUAGES C CXX)
+        HOMEPAGE_URL "https://github.com/clemlal/Beleth-sSimplePlugins" LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)

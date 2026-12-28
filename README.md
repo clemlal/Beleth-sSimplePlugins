@@ -1,7 +1,7 @@
 # Beleth's Simple Plugins
 
-[![CI](https://github.com/clemlal/beleth-simple-plugins/actions/workflows/ci.yml/badge.svg)](https://github.com/clemlal/beleth-simple-plugins/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/clemlal/beleth-simple-plugins)](https://github.com/clemlal/beleth-simple-plugins/releases/latest)
+[![CI](https://github.com/clemlal/Beleth-sSimplePlugins/actions/workflows/ci.yml/badge.svg)](https://github.com/clemlal/Beleth-sSimplePlugins/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/clemlal/Beleth-sSimplePlugins)](https://github.com/clemlal/Beleth-sSimplePlugins/releases/latest)
 
 Free, open source audio plugins that do one job each: simple, light, low latency, no accounts, no nonsense.
 
@@ -99,7 +99,7 @@ AAX format, whose plugins must be signed with a commercial tool, so it is not su
 
 ## Installing
 
-Get the [latest release](https://github.com/clemlal/beleth-simple-plugins/releases/latest), then rescan plugins in your DAW.
+Get the [latest release](https://github.com/clemlal/Beleth-sSimplePlugins/releases/latest), then rescan plugins in your DAW.
 
 - **macOS**: open the `.pkg`. It puts the plugins in your own account and nothing else on your computer.
 - **Windows**: open the `.exe`. It can be removed like any other program, in Settings, Apps.
