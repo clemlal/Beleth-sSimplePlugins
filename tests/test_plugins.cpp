@@ -46,7 +46,7 @@ TEST(all_survive_random_settings) {
             for (int round = 0; round < 12; ++round) {
                 randomize(rig, random);
                 if (rig.processor->wantsMainThread()) rig.processor->runOnMainThread();
-                rig.processor->noteOn(40 + round * 4, 0.9f);
+                rig.processor->midi(MidiMessage::noteOn(0, 40 + round * 4, 114));
                 Stereo audio = noise(3000, round % 3 == 0 ? 8.0f : 0.5f, static_cast<unsigned>(round));
                 rig.run(audio, 1 + random() % 700);
                 if (!allFinite(audio)) std::printf("  %s\n", plugin->name.c_str());
@@ -84,9 +84,9 @@ TEST(all_never_allocate_while_processing) {
         randomize(rig, random);
         gAllocations = 0;
         gCounting = true;
-        rig.processor->noteOn(60, 1.0f);
+        rig.processor->midi(MidiMessage::noteOn(0, 60, 127));
         rig.run(audio, 128);
-        rig.processor->noteOff(60);
+        rig.processor->midi(MidiMessage::noteOff(0, 60));
         rig.processor->reset();
         gCounting = false;
         if (gAllocations != 0) std::printf("  %s: %d\n", plugin->name.c_str(), gAllocations.load());

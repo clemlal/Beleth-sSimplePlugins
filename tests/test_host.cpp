@@ -83,7 +83,16 @@ public:
                 return &static_cast<Host*>(l->ctx)->in[i].header;
             }};
         const clap_output_events_t outEvents = {
-            this, [](const clap_output_events_t*, const clap_event_header_t*) { return true; }};
+            this, [](const clap_output_events_t* l, const clap_event_header_t* e) {
+                if (e->type == CLAP_EVENT_MIDI)
+                    static_cast<Host*>(l->ctx)->out.push_back(*reinterpret_cast<const clap_event_midi_t*>(e));
+                return true;
+            }};
+        clap_event_transport_t transport = {};
+        transport.header = {sizeof(transport), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_TRANSPORT, 0};
+        transport.flags = CLAP_TRANSPORT_HAS_TEMPO | CLAP_TRANSPORT_HAS_BEATS_TIMELINE | CLAP_TRANSPORT_IS_PLAYING;
+        transport.tempo = 120.0;
+        transport.song_pos_beats = std::llround(beat * CLAP_BEATTIME_FACTOR);
         clap_process_t p = {};
         p.frames_count = static_cast<uint32_t>(audio.size());
         p.audio_inputs = inputs;
@@ -91,9 +100,11 @@ public:
         p.audio_outputs = &main;
         p.audio_outputs_count = 1;
         p.in_events = &inEvents;
+        if (beat >= 0.0) p.transport = &transport;
         p.out_events = &outEvents;
         const clap_process_status status = plugin->process(plugin, &p);
         in.clear();
+        if (beat >= 0.0) beat += static_cast<double>(audio.size()) * 2.0 / 48000.0;
         return status;
     }
 
@@ -125,6 +136,8 @@ public:
     const clap_plugin_state_t* state = nullptr;
     const clap_plugin_audio_ports_t* ports = nullptr;
     std::vector<Event> in;
+    std::vector<clap_event_midi_t> out;
+    double beat = -1.0;  // Negative: no transport.
     int restarts = 0, callbacks = 0;
 
 private:
@@ -272,6 +285,32 @@ TEST(host_events_are_sample_accurate) {
     synth.process(audio);
     CHECK(peak(audio.left, 0, 300) == 0.0f);
     CHECK(peak(audio.left, 300, 512) > 0.001f);
+}
+
+TEST(host_receives_midi_on_the_exact_sample) {
+    Host host(arp::info());
+    const auto* notes = host.extension<clap_plugin_note_ports_t>(CLAP_EXT_NOTE_PORTS);
+    CHECK(notes->count(host.plugin, true) == 1 && notes->count(host.plugin, false) == 1);
+    host.plugin->activate(host.plugin, 48000.0, 1, 512);
+    host.beat = 0.1;
+    host.addMidi(100, 0x90, 60, 99);
+    host.addMidi(101, 0x90, 67, 88);
+    const Stereo dry = noise(512, 0.5f);
+    std::vector<std::pair<int64_t, clap_event_midi_t>> received;
+    for (int block = 0; block < 40; ++block) {
+        Stereo audio = dry;
+        host.out.clear();
+        host.process(audio);
+        CHECK(audio.left == dry.left && audio.right == dry.right);  // Audio passes through.
+        for (const clap_event_midi_t& e : host.out) received.emplace_back(block * 512 + e.header.time, e);
+    }
+    // Beat 0.25 is 3600 samples after beat 0.1 at 120 BPM.
+    CHECK(received.size() >= 6);
+    for (size_t i = 0; i < 6 && i < received.size(); ++i) {
+        const auto& [time, event] = received[i];
+        CHECK(time == 3600 + 6000 * static_cast<int64_t>(i / 2) + (i % 2 == 1 ? 3600 : 0));
+        CHECK(event.data[0] == (i % 2 == 0 ? 0x90 : 0x80) && event.data[1] == (i / 2 % 2 == 0 ? 60 : 67));
+    }
 }
 
 TEST(host_is_asked_to_restart_when_latency_changes) {

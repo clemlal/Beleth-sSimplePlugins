@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
             rig.set("tap2_level", -6.0);
         }
         rig.start();
-        rig.processor->noteOn(57, 0.9f);
+        for (const int key : {48, 60, 63, 67}) rig.processor->midi(MidiMessage::noteOn(0, key, 100));
 
         NoHost host;
         PresetBank presets(*plugin, rig.params, "");

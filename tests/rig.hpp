@@ -25,12 +25,22 @@ BELETH_DECLARE(reverb)
 BELETH_DECLARE(multiband)
 BELETH_DECLARE(synth)
 BELETH_DECLARE(convolver)
+BELETH_DECLARE(notes)
+BELETH_DECLARE(velocity)
+BELETH_DECLARE(chord)
+BELETH_DECLARE(arp)
+BELETH_DECLARE(note_echo)
+BELETH_DECLARE(steps)
+BELETH_DECLARE(control)
+BELETH_DECLARE(monitor)
 
 namespace bsp::testing {
 
 inline std::vector<const PluginInfo*> allPlugins() {
-    return {&trim::info(), &gate::info(),   &echo::info(),      &compressor::info(), &limiter::info(),
-            &eq::info(),   &reverb::info(), &multiband::info(), &synth::info(),      &convolver::info()};
+    return {&trim::info(),  &gate::info(),     &echo::info(),      &compressor::info(), &limiter::info(),
+            &eq::info(),    &reverb::info(),   &multiband::info(), &synth::info(),      &convolver::info(),
+            &notes::info(), &velocity::info(), &chord::info(),     &arp::info(),        &note_echo::info(),
+            &steps::info(), &control::info(),  &monitor::info()};
 }
 
 struct Stereo {
@@ -44,6 +54,7 @@ public:
     explicit Rig(const PluginInfo& info, double sampleRate = 48000.0)
         : info_(info), params(info.params), rate(sampleRate) {
         processor = info.createProcessor(params, telemetry);
+        processor->setMidiOut(&midiOut);
     }
     void set(const std::string& key, double value) {
         const int index = params.indexOf(key);
@@ -77,14 +88,54 @@ public:
                 block.side[1] = side->right.data() + at;
             }
             block.tempo = tempo;
+            midiOut.clear();
             processor->process(block);
         }
+    }
+
+    // One moment in time, in samples since the start.
+    struct Moment {
+        int64_t time;
+        MidiMessage message;
+    };
+    // Plays MIDI through the plugin like a host would, splitting blocks at every message, and returns what comes out.
+    std::vector<Moment> play(const std::vector<Moment>& in, int64_t frames, uint32_t blockSize = 256) {
+        std::vector<Moment> out;
+        std::vector<float> silence(blockSize), left(blockSize), right(blockSize);
+        size_t next = 0;
+        const int64_t end = clock + frames;
+        for (; clock < end;) {
+            const auto size = static_cast<uint32_t>(std::min<int64_t>(blockSize, end - clock));
+            midiOut.clear();
+            for (uint32_t at = 0; at < size;) {
+                midiOut.setOrigin(at);
+                for (; next < in.size() && in[next].time <= clock + at; ++next) processor->midi(in[next].message);
+                const int64_t until = next < in.size() ? in[next].time - clock : size;
+                AudioBlock block;
+                block.frames = static_cast<uint32_t>(std::min<int64_t>(size, until)) - at;
+                block.in[0] = block.in[1] = silence.data();
+                block.out[0] = left.data();
+                block.out[1] = right.data();
+                block.tempo = tempo;
+                block.playing = playing;
+                block.beat = songStart + static_cast<double>(clock + at) * tempo / 60.0 / rate;
+                processor->process(block);
+                at += block.frames;
+            }
+            for (const MidiOut::Event& e : midiOut) out.push_back({clock + e.frame, e.message});
+            clock += size;
+        }
+        return out;
     }
     const PluginInfo& info_;
     ParamStore params;
     Telemetry telemetry;
     std::unique_ptr<Processor> processor;
     double rate, tempo = 120.0;
+    MidiOut midiOut;
+    int64_t clock = 0;
+    bool playing = false;
+    double songStart = 0.0;
     static constexpr uint32_t kMaxBlock = 4096;
 };
 

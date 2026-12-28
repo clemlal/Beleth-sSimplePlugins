@@ -36,6 +36,27 @@ TEST(params_text_reads_back) {
             }
 }
 
+TEST(params_read_as_whole_numbers) {
+    ParamStore store({integer(1, "n", "N", -24, 24, 0)});
+    for (int n = -24; n <= 24; ++n) {
+        store.set(1, n);
+        CHECK(store.geti(1) == n);
+    }
+}
+
+TEST(params_know_the_names_of_keys) {
+    const ParamInfo p = keyNumber(1, "key", "Key", 60);
+    CHECK(p.format(60.0) == "C4" && p.format(0.0) == "C-1" && p.format(127.0) == "G9");
+    for (int key = 0; key < 128; ++key) {
+        double value = -1.0;
+        CHECK(p.parse(p.format(key), value) && value == key);
+    }
+    double value = 0.0;
+    CHECK(p.parse("Bb3", value) && value == 58.0);
+    CHECK(p.parse("61", value) && value == 61.0);
+    CHECK(!p.parse("h2", value) && !p.parse("c", value));
+}
+
 TEST(params_ids_and_keys_are_unique) {
     std::set<std::string> plugins;
     for (const PluginInfo* plugin : allPlugins()) {
@@ -103,9 +124,21 @@ TEST(presets_are_complete_and_valid) {
     }
 }
 
-TEST(presets_fit_in_the_window) {
+TEST(texts_fit_in_the_window) {
     Canvas canvas;
     canvas.resize(800, 100, 2.0f);
+    for (const PluginInfo* info : allPlugins()) {
+        CHECK(canvas.textWidth(info->name, 12.5f, true) < (info->columns > 1 ? 280.0f : 126.0f));
+        for (const ParamInfo& p : info->params) {
+            const float box = (info->columns > 1 ? 201.0f : 260.0f) - 44.0f;
+            bool fits = canvas.textWidth(p.name, 11.5f) < 93.0f;
+            for (const std::string& c : p.choices) fits = fits && canvas.textWidth(c, 11.0f) <= box;
+            for (const double v : {p.min, p.def, p.max})
+                fits = fits && (!p.choices.empty() || canvas.textWidth(p.format(v), 11.0f) < 60.0f);
+            if (!fits) std::printf("  %s: %s\n", info->name.c_str(), p.name.c_str());
+            CHECK(fits);
+        }
+    }
     for (const PluginInfo* info : allPlugins())
         for (const Preset& preset : info->presets) {
             const float room = info->columns > 1 ? 376.0f : 332.0f;
