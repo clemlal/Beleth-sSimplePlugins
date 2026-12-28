@@ -1,5 +1,8 @@
 # Beleth's Simple Plugins
 
+[![CI](https://github.com/clemlal/beleth-simple-plugins/actions/workflows/ci.yml/badge.svg)](https://github.com/clemlal/beleth-simple-plugins/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/clemlal/beleth-simple-plugins)](https://github.com/clemlal/beleth-simple-plugins/releases/latest)
+
 Free, open source audio plugins that do one job each: simple, light, low latency, no accounts, no nonsense.
 
 They are made for people who like the plain, practical effects that come with a DAW such as REAPER and want the same kind
@@ -91,24 +94,27 @@ There is a [picture of every window](docs/images). What comes next is in the [ro
 That covers REAPER, Ableton Live, Cubase, Bitwig, FL Studio, Studio One, Logic, GarageBand and Ardour. Pro Tools needs the
 AAX format, whose plugins must be signed with a commercial tool, so it is not supported.
 
-> **Status: 0.1, early.** Developed and tested on macOS. The Windows and Linux versions are built automatically but still
-> need people to try them in real sessions.
+> **Status: 0.1, early.** Developed and used on macOS. Every version for Windows and Linux is installed and tested
+> automatically, but still needs people to try it in real sessions.
 
 ## Installing
 
-**On macOS**, open the installer, `Beleth-Simple-Plugins-….pkg`. It puts the plugins in your own account and nothing else
-on your computer. If macOS refuses to open a downloaded one, because it is not signed yet, allow it in System Settings,
-Privacy & Security.
+Get the [latest release](https://github.com/clemlal/beleth-simple-plugins/releases/latest), then rescan plugins in your DAW.
 
-**On Windows and Linux**, or to do it by hand, copy the plugins to the folder for their format. Then rescan in your DAW.
+- **macOS**: open the `.pkg`. It puts the plugins in your own account and nothing else on your computer.
+- **Windows**: open the `.exe`. It can be removed like any other program, in Settings, Apps.
+- **Linux**: unpack the `.tar.gz` and run `./install.sh`. To remove the plugins, run `./install.sh --remove`.
+
+The installers are not signed yet, so your system warns you. On macOS, allow it in System Settings, Privacy & Security. On
+Windows, choose More info, then Run anyway.
+
+This is where the plugins go, if you want to copy or delete them by hand. All their names start with "Beleth".
 
 | | CLAP | VST3 | Audio Unit |
 | --- | --- | --- | --- |
 | macOS | `~/Library/Audio/Plug-Ins/CLAP` | `~/Library/Audio/Plug-Ins/VST3` | `~/Library/Audio/Plug-Ins/Components` |
 | Windows | `C:\Program Files\Common Files\CLAP` | `C:\Program Files\Common Files\VST3` | |
 | Linux | `~/.clap` | `~/.vst3` | |
-
-To remove them, delete the files that start with "Beleth" from those folders.
 
 ## Using them
 
@@ -161,14 +167,9 @@ ctest --preset release
 The plugins end up in `~/.cache/beleth-simple-plugins/release/plugins`. Builds stay out of the source folder on purpose:
 iCloud and similar services add hidden data to plugin bundles, and macOS then refuses to sign them.
 
-To make the macOS installer from a finished build, for the processor of your own Mac:
-
-```sh
-tools/make_installer.sh ~/.cache/beleth-simple-plugins/release
-```
-
-It ends up in `dist`. For a version that runs on every Mac, configure with
-`cmake --preset release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"` first.
+To make the installer for your system from a finished build, run
+`packaging/package.sh ~/.cache/beleth-simple-plugins/release`. It ends up in `dist`. For a version that runs on every Mac,
+configure with `cmake --preset release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"` first.
 
 ## Contributing
 

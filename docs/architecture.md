@@ -17,6 +17,7 @@ host  <->  clap-wrapper (VST3, AU)  <->  clap_adapter  <->  Processor   (sound)
 | `src/bsp/gui` | Software canvas, the self-building editor, one small window file per system |
 | `plugins/<name>` | One file per plugin |
 | `resources/ir`, `resources/samples` | Impulse responses and sampler sounds, with their credits |
+| `packaging` | Installers for each system, made by `package.sh` |
 | `tests` | Tests, screenshots and benchmark |
 
 ## Threads

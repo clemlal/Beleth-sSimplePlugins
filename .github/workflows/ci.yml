@@ -4,12 +4,14 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+  workflow_call:  # From release.yml, so that a release goes through exactly the same checks.
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -18,57 +20,44 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS, os: macos-latest, validator: macos-universal }
-          - { name: Windows, os: windows-latest, validator: windows }
-          - { name: Linux, os: ubuntu-latest, validator: ubuntu-22.04 }
+          - { name: macOS, os: macos-latest, options: -G Ninja "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" }
+          - { name: Windows, os: windows-latest, options: '' }
+          # The oldest one there is: plugins do not run on systems older than the one that built them.
+          - { name: Linux, os: ubuntu-22.04, options: -G Ninja }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install packages
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ninja-build libx11-dev
-      - name: Install Ninja
-        if: runner.os == 'macOS'
-        run: command -v ninja || brew install ninja
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev xvfb
       - name: Configure
-        run: cmake -B build ${{ runner.os != 'Windows' && '-G Ninja' || '' }} -DCMAKE_BUILD_TYPE=Release -DBELETH_WARNINGS_AS_ERRORS=ON
+        run: cmake -B build ${{ matrix.options }} -DCMAKE_BUILD_TYPE=Release -DBELETH_WARNINGS_AS_ERRORS=ON
       - name: Build
         run: cmake --build build --config Release --parallel
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure --parallel 4
-      - name: Validate the CLAP plugins
-        env:
-          BELETH_NETWORK_LOCAL: 1  # The validator tries every setting. Beleth Network must not send to anyone.
-          VALIDATOR: https://github.com/free-audio/clap-validator/releases/download/0.4.1/clap-validator-0.4.1-127-g152b982-${{ matrix.validator }}.zip
-        run: |
-          mkdir validator && cd validator
-          curl -sSfLo validator.zip "$VALIDATOR" && unzip -q validator.zip
-          for archive in *.tar.gz; do [ -f "$archive" ] && tar -xzf "$archive"; done
-          cd ..
-          tool=$(find validator -type f \( -name clap-validator -o -name clap-validator.exe \) | head -1)
-          chmod +x "$tool"
-          # Version 0.4.1 deadlocks on every plugin with two presets. Fixed upstream after the release: drop the exclusion
-          # with the next one. host_can_browse_and_load_presets covers the same ground.
-          find build/plugins -name "*.clap" -prune -print0 |
-            xargs -0 -n 1 "$tool" validate --only-failed --exclude 'preset-discovery-(crawl|load)'
-      - uses: actions/upload-artifact@v4
+      - name: Package
+        run: packaging/package.sh build dist
+      - name: Install, validate and remove
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} .github/try_package.sh dist
+      - uses: actions/upload-artifact@v7
         with:
-          name: beleth-simple-plugins-${{ matrix.name }}
-          path: |
-            build/plugins/**/*.clap
-            build/plugins/**/*.vst3
-            build/plugins/**/*.component
+          name: Beleth-Simple-Plugins-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
 
   sanitizers:
     name: Sanitizers
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build libx11-dev
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libx11-dev
       - run: cmake --preset sanitize
       - run: cmake --build --preset sanitize
       - run: ctest --preset sanitize

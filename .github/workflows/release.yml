@@ -5,59 +5,36 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  package:
-    strategy:
-      matrix:
-        include:
-          - { name: macOS, os: macos-latest, options: -G Ninja "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" }
-          - { name: Windows, os: windows-latest, options: '' }
-          - { name: Linux, os: ubuntu-22.04, options: -G Ninja }
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ninja-build libx11-dev
-      - if: runner.os == 'macOS'
-        run: command -v ninja || brew install ninja
-      - run: cmake -B build ${{ matrix.options }} -DCMAKE_BUILD_TYPE=Release
-      - run: cmake --build build --config Release --parallel
-      - run: ctest --test-dir build -C Release --output-on-failure --parallel 4
-      - name: Collect
-        run: |
-          package="beleth-simple-plugins-${GITHUB_REF_NAME}-${{ matrix.name }}"
-          mkdir -p "$package"/{CLAP,VST3}
-          find build/plugins -name "*.clap" -prune -exec cp -R {} "$package/CLAP" \;
-          find build/plugins -name "*.vst3" -prune -exec cp -R {} "$package/VST3" \;
-          if [ "$RUNNER_OS" = macOS ]; then
-            mkdir "$package/Components"
-            find build/plugins -name "*.component" -prune -exec cp -R {} "$package/Components" \;
-          fi
-          cp README.md "$package"
-          tools/licences.sh build > "$package/LICENCES.txt"
-          cmake -E tar cf "$package.zip" --format=zip "$package"
-          if [ "$RUNNER_OS" = macOS ]; then tools/make_installer.sh build .; fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.name }}
-          path: |
-            *.zip
-            *.pkg
+  build:
+    uses: ./.github/workflows/ci.yml
 
-  publish:
-    needs: package
+  draft:
+    name: Draft release
+    needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
+          pattern: Beleth-Simple-Plugins-*
           merge-multiple: true
           path: packages
-      - run: gh release create "$GITHUB_REF_NAME" packages/* --draft --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md."
+      - name: Prepare the release
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -q "^project(.* VERSION $version " CMakeLists.txt || { echo "CMakeLists.txt has another version"; exit 1; }
+          (cd packages && ls && sha256sum -- * > SHA256SUMS.txt)
+          # The part of the changelog about this version, after the notes on what to download.
+          cp .github/release_notes.md notes.md
+          awk -v start="## [$version]" 'index($0, "## [") == 1 { on = index($0, start) == 1; next } on' CHANGELOG.md >> notes.md
+          [ "$(wc -l < notes.md)" -gt "$(( $(wc -l < .github/release_notes.md) + 1 ))" ] ||
+            { echo "CHANGELOG.md has nothing about $version"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" packages/* --draft --verify-tag --title "Beleth's Simple Plugins $version" \
+            --notes-file notes.md

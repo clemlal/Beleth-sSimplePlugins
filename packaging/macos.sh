@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# make_installer.sh <build folder> [<output folder>]: makes the macOS installer from a finished release build.
+# macos.sh <build folder> [<output folder>]: makes the macOS installer from a finished release build.
 #
 # It copies plugins into the plug-in folders of whoever runs it, and nothing else: no scripts, no background programs, no
 # administrator password. Set INSTALLER_IDENTITY to a "Developer ID Installer" certificate to sign it.
 set -euo pipefail
 source_dir="$(cd "$(dirname "$0")/.." && pwd)"
-build="${1:?usage: make_installer.sh <build folder> [<output folder>]}"
+build="${1:?usage: macos.sh <build folder> [<output folder>]}"
 output="${2:-$source_dir/dist}"
 version=$(sed -nE 's/^project\(.* VERSION ([0-9.]+).*/\1/p' "$source_dir/CMakeLists.txt")
 expected=$(grep -c '^beleth_add_plugin(' "$source_dir/plugins/CMakeLists.txt")
@@ -23,7 +23,7 @@ add_format() {  # <id> <file extension> <folder in Library/Audio/Plug-Ins>
     ditto --norsrc --noextattr --noacl "$bundle" "$root/$(basename "$bundle")"
     count=$((count + 1))
   done
-  [ "$count" = "$expected" ] || { echo "make_installer.sh: $count of $expected .$2 plugins in $build" >&2; exit 1; }
+  [ "$count" = "$expected" ] || { echo "macos.sh: $count of $expected .$2 plugins in $build" >&2; exit 1; }
 
   pkgbuild --analyze --root "$root" "$list" > /dev/null
   for ((i = 0; i < count; ++i)); do
@@ -40,7 +40,7 @@ add_format clap clap CLAP
 add_format vst3 vst3 VST3
 add_format au component Components
 
-"$source_dir/tools/licences.sh" "$build" > "$work/resources/licences.txt"
+"$source_dir/packaging/licences.sh" "$build" > "$work/resources/licences.txt"
 cat > "$work/resources/welcome.txt" <<TEXT
 This installs $expected simple audio plugins, version $version, for your user account.
 

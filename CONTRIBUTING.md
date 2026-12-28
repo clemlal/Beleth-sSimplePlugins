@@ -41,9 +41,10 @@ and the order of existing choices in a list. Add new ones at the end instead.
 
 ## Releasing
 
-1. Set the version in `CMakeLists.txt` and move the changelog entries under it.
+1. Set the version in `CMakeLists.txt`. In `CHANGELOG.md`, move what is under "Unreleased" to a heading for that version.
 2. Merge, then tag: `git tag v0.2.0 && git push origin v0.2.0`.
-3. CI builds the packages and prepares a draft release. Try them in a DAW, then publish.
+3. CI builds and tests everything again, installs each package on a clean computer, and prepares a draft release.
+4. Try the files in a DAW, then publish the draft.
 
 ## Being decent
 
