@@ -9,6 +9,8 @@ of tools everywhere. Every plugin here is an original implementation with its ow
 
 ## Plugins
 
+### Audio
+
 | Plugin | What it does | Added latency |
 | --- | --- | --- |
 | **Beleth Trim** | Gain, balance, width, polarity | None |
@@ -21,6 +23,22 @@ of tools everywhere. Every plugin here is an original implementation with its ow
 | **Beleth Multiband** | Four-band compressor | None |
 | **Beleth Convolver** | Convolution reverb, six spaces included, loads WAV, AIFF and FLAC | None |
 | **Beleth Synth** | Small polyphonic synthesiser | None |
+
+### MIDI
+
+| Plugin | What it does |
+| --- | --- |
+| **Beleth Notes** | Transpose, fit to a scale, split the keyboard, change channel |
+| **Beleth Velocity** | Velocity curve and limits, random force and timing |
+| **Beleth Chord** | A chord for every key, with an optional strum |
+| **Beleth Arp** | Arpeggiator in time with the song |
+| **Beleth Note Echo** | Repeats notes, softer or higher each time |
+| **Beleth Steps** | Sixteen-step sequencer |
+| **Beleth Control** | Sends controllers, programs and pitch bend, by hand or from automation |
+| **Beleth Monitor** | Shows every message that passes through |
+
+They are made to be chained. Chord followed by Notes gives chords that always fit the key; Steps before Chord gives a
+rhythm. Notes always end when they should, whatever you change while a key is down.
 
 What comes next is in the [roadmap](ROADMAP.md).
 
@@ -61,6 +79,13 @@ Copy the plugins to the folder for their format, then rescan in your DAW.
 
 Every plugin comes with a few presets for common jobs, each with a line saying when to use it. The
 [preset page](docs/presets.md) lists them all with their settings.
+
+### MIDI plugins in your DAW
+
+- **REAPER, Bitwig**: put them in front of the instrument, on the same track. Audio passes through them.
+- **Logic, GarageBand**: use the Audio Unit in the MIDI effect slot of the instrument track.
+- **Ableton Live, Cubase, Studio One**: these only take VST3 plugins with MIDI output as instruments. Load the MIDI plugin
+  on one track and the instrument on another, then choose the first track as the MIDI input of the second.
 
 ### In Ableton Live
 

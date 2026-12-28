@@ -36,6 +36,16 @@ to them by position, so new ones go at the end. A note says when to use each one
 file. The host sees the factory presets through CLAP preset discovery, which clap-wrapper turns into VST3 programs and Audio
 Unit factory presets. After changing presets, run `beleth_preset_doc docs/presets.md`.
 
+## MIDI effects
+
+They derive from `NoteEffect`, which passes audio through and takes care of the hard part: `press` returns a handle, and only
+that handle releases the note, so transposing while a key is down cannot leave it hanging. `StepClock` finds where musical
+steps fall in a block and copes with loops, tempo changes and hosts that round the song position. MIDI leaves the plugin
+through `MidiOut`, in order of time and without allocating.
+
+VST3 has no category for MIDI effects, so clap-wrapper lists them as instruments. As Audio Units they are MIDI processors
+(`aumi`).
+
 ## Limits
 
 At most 64 parameters per plugin: above that, Ableton Live no longer shows them in its device chain.
@@ -51,7 +61,8 @@ the plugin, and the new value applies from the next `prepare`.
 2. Fill in the parameter table. The window builds itself from it; `onPage` groups parameters into tabs. Add a few presets
    that each do a real job.
 3. Write the `Processor`. Optionally add a `Graph`.
-4. Add a line to `plugins/CMakeLists.txt` with a new four-character Audio Unit code.
+4. Add a line to `plugins/CMakeLists.txt` with a new four-character Audio Unit code, and `INSTRUMENT` or `NOTE_EFFECT` when
+   it is one.
 5. Add it to `tests/rig.hpp`. The `all_` and `host_` tests then cover it: random settings, block sizes, silence, allocation,
-   saved state. Add tests for what makes it special.
+   saved state. Add tests for what makes it special. MIDI effects go in `tests/test_midi.cpp`.
 6. Look at it with `beleth_screenshots <folder>`, and check its cost with `beleth_benchmark`.

@@ -134,3 +134,92 @@ Controls that are not listed stay at their starting value.
 | **Concrete tunnel** | Dark and close, for sound design | Space Air raid shelter, Low cut 80.0 Hz, Wet -8.0 dB |
 | **Guitar amp spring** | Spring reverb with the narrow range of an old amplifier | Space Spring, Low cut 180 Hz, High cut 5.00 kHz, Wet -11.0 dB |
 | **Church on a send** | No dry sound, for an effects bus | Space Church, Pre-delay 20.0 ms, Low cut 200 Hz, Dry -inf dB, Wet 0.0 dB |
+
+## Beleth Notes
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Octave down** | Bass lines from a small keyboard | Octave -1 |
+| **Stay in C minor** | Wrong keys move to the nearest right one | Scale Minor |
+| **No wrong notes** | Five notes that fit over almost any chord of the key | Scale Minor pentatonic, Root A |
+| **Chords in key** | After Beleth Chord on "Major": every chord fits the scale | Scale Major, Other notes Down |
+| **Left hand** | Keyboard split: only keys below middle C | Highest key B3 |
+| **Right hand** | Keyboard split: only middle C and above | Lowest key C4 |
+| **Drums on channel 10** | Where General MIDI instruments expect them | To channel 10 |
+
+## Beleth Velocity
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Heavy keyboard** | When a stiff keyboard only gives soft notes | Curve 40 |
+| **Light keyboard** | When every note comes out too loud | Curve -40 |
+| **Even playing** | Half the range: a compressor for playing | Softest 55, Hardest 105 |
+| **All the same** | Every note at 100, like an old drum machine | Softest 100, Hardest 100 |
+| **Human** | Up to 8 ms late: felt as groove, not heard as a mistake | Random force 10 %, Random timing 8.00 ms |
+| **Loose hi-hat** | Programmed sixteenths, less like a machine gun | Softest 40, Hardest 110, Random force 22 %, Random timing 5.00 ms |
+
+## Beleth Chord
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Major** | Root, major third, fifth | Note 2 4 st, Note 3 7 st |
+| **Minor** | Root, minor third, fifth | Note 2 3 st, Note 3 7 st |
+| **Major seventh** | Calm and open: jazz, soul, lo-fi | Note 2 4 st, Note 3 7 st, Note 4 11 st |
+| **Minor seventh** | Darker, the basis of house and funk | Note 2 3 st, Note 3 7 st, Note 4 10 st |
+| **Dominant ninth** | Without the fifth, which is hardly missed | Note 2 4 st, Note 3 10 st, Note 4 14 st |
+| **Power chord** | No third, so it stays clear with distortion | Note 2 7 st, Note 3 12 st |
+| **Open major** | The third one octave up: wide, clear in low registers | Note 2 7 st, Note 3 16 st |
+| **Octaves** | One line, three octaves | Note 2 -12 st, Note 3 12 st |
+| **Guitar strum** | The six strings of an open E chord, 14 ms apart | Note 2 7 st, Note 3 12 st, Note 4 16 st, Note 5 19 st, Note 6 24 st, Added force 85 %, Strum 14.0 ms |
+
+## Beleth Arp
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Rising sixteenths** | The classic, over two octaves | Octaves 2, Note length 50 % |
+| **Up and down eighths** | Broken chords, like a pianist's left hand | Pattern Up and down, Rate 1/8, Note length 95 % |
+| **Pulse** | Repeats the whole chord, short: house and techno stabs | Pattern Chord, Rate 1/16, Note length 35 % |
+| **Shuffled bass** | Hold one low key: octaves with a triplet feel | Rate 1/8, Octaves 2, Note length 55 %, Swing 67 % |
+| **Triplets** | Three notes against the beat | Rate 1/8 T, Note length 70 % |
+| **Sparkle** | Random notes over three octaves, for plucks with an echo | Pattern Random, Octaves 3, Note length 25 % |
+| **Hands free** | Keeps playing after you let go, until the next chord | Pattern As played, Rate 1/8, Hold On |
+
+## Beleth Note Echo
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Dotted eighths** | Falls between the beats, so it adds movement | Note length 1/8 D, Repeats 4 |
+| **Drum roll** | Four fast repeats at nearly full force | Note length 1/32, Repeats 4, Softer by 8 % |
+| **Climbing octaves** | Each repeat one octave higher | Note length 1/16, Repeats 3, Softer by 20 %, Higher by 12 st |
+| **Falling fifths** | Stacked fifths, a wide and open harmony | Note length 1/8, Repeats 3, Softer by 25 %, Higher by -7 st |
+| **Flam** | One softer hit 25 ms later, as drummers do | Time in ms, Time 25.0 ms, Repeats 1 |
+
+## Beleth Steps
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Octave bass** | Eighths that jump an octave, the engine of disco | Rate 1/8, Steps 8, Note length 55 %, Pitch Step 1 0 st, Force Step 1 110, Pitch Step 2 12 st, Force Step 2 85, Pitch Step 3 0 st, Force Step 3 110, Pitch Step 4 12 st, Force Step 4 85, Pitch Step 5 0 st, Force Step 5 110, Pitch Step 6 12 st, Force Step 6 85, Pitch Step 7 0 st, Force Step 7 110, Pitch Step 8 12 st, Force Step 8 85 |
+| **Offbeat bass** | Leaves the beat to the kick, plays the three sixteenths after it | Rate 1/16, Steps 16, Note length 50 %, Force Step 1 0, Pitch Step 2 0 st, Force Step 2 90, Pitch Step 3 0 st, Force Step 3 105, Pitch Step 4 0 st, Force Step 4 95, Force Step 5 0, Pitch Step 6 0 st, Force Step 6 90, Pitch Step 7 0 st, Force Step 7 105, Pitch Step 8 0 st, Force Step 8 95, Force Step 9 0, Pitch Step 10 0 st, Force Step 10 90, Pitch Step 11 0 st, Force Step 11 105, Pitch Step 12 0 st, Force Step 12 95, Force Step 13 0, Pitch Step 14 0 st, Force Step 14 90, Pitch Step 15 0 st, Force Step 15 105, Pitch Step 16 0 st, Force Step 16 95 |
+| **Three against four** | Accents every three sixteenths: 3 3 3 3 2 2 | Rate 1/16, Steps 16, Note length 60 %, Pitch Step 1 0 st, Hold Step 2 On, Force Step 3 0, Pitch Step 4 0 st, Hold Step 5 On, Force Step 6 0, Pitch Step 7 0 st, Hold Step 8 On, Force Step 9 0, Pitch Step 10 0 st, Hold Step 11 On, Force Step 12 0, Pitch Step 13 0 st, Hold Step 14 On, Pitch Step 15 0 st, Hold Step 16 On |
+| **Minor riff** | Root, third, fifth and seventh in a loop of sixteen | Rate 1/16, Steps 16, Note length 60 %, Pitch Step 1 0 st, Force Step 1 110, Force Step 2 0, Pitch Step 3 3 st, Force Step 3 95, Pitch Step 4 0 st, Force Step 4 80, Force Step 5 0, Pitch Step 6 7 st, Force Step 6 80, Pitch Step 7 0 st, Force Step 7 95, Pitch Step 8 3 st, Force Step 8 80, Pitch Step 9 0 st, Force Step 9 110, Force Step 10 0, Pitch Step 11 10 st, Force Step 11 95, Pitch Step 12 7 st, Force Step 12 80, Force Step 13 0, Pitch Step 14 3 st, Force Step 14 80, Hold Step 15 On, Force Step 16 0 |
+| **Pentatonic loop of five** | Five steps against four beats, so it keeps shifting | Rate 1/16, Steps 5, Note length 45 %, Pitch Step 1 0 st, Force Step 1 105, Pitch Step 2 3 st, Force Step 2 85, Pitch Step 3 7 st, Force Step 3 95, Pitch Step 4 10 st, Force Step 4 85, Pitch Step 5 12 st, Force Step 5 95 |
+| **Gate for chords** | Put it before Beleth Chord: a rhythm for held chords | Rate 1/16, Steps 16, Note length 70 %, Pitch Step 1 0 st, Force Step 1 110, Force Step 2 0, Pitch Step 3 0 st, Force Step 3 95, Pitch Step 4 0 st, Force Step 4 85, Force Step 5 0, Pitch Step 6 0 st, Force Step 6 80, Force Step 7 0, Pitch Step 8 0 st, Force Step 8 85, Pitch Step 9 0 st, Force Step 9 110, Force Step 10 0, Pitch Step 11 0 st, Force Step 11 95, Force Step 12 0, Pitch Step 13 0 st, Force Step 13 110, Pitch Step 14 0 st, Force Step 14 80, Force Step 15 0, Pitch Step 16 0 st, Force Step 16 85 |
+
+## Beleth Control
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Orchestra** | Mod wheel for dynamics, expression for phrases: two lanes to draw | Controllers Controller 1 1 Mod wheel, Controllers Value 1 64, Controllers Controller 2 11 Expression, Controllers Value 2 127 |
+| **Synth filter** | The standard numbers for cutoff, resonance, attack and release | Controllers Controller 1 74 Brightness, Controllers Value 1 64, Controllers Controller 2 71 Resonance, Controllers Value 2 64, Controllers Controller 3 73 Attack, Controllers Value 3 64, Controllers Controller 4 72 Release, Controllers Value 4 64 |
+| **Mixer of a hardware synth** | Volume at 100 and pan in the centre, the MIDI defaults | Controllers Controller 1 7 Volume, Controllers Value 1 100, Controllers Controller 2 10 Pan, Controllers Value 2 64, Controllers Controller 3 91 Reverb, Controllers Value 3 40, Controllers Controller 4 93 Chorus, Controllers Value 4 0 |
+| **General MIDI piano** | Program 1 on channel 1 | Program and pitch Send program On, Program and pitch Program 1 |
+| **General MIDI bass** | Fingered bass, program 34 | Program and pitch Send program On, Program and pitch Program 34 |
+| **General MIDI strings** | String ensemble, program 49 | Program and pitch Send program On, Program and pitch Program 49 |
+
+## Beleth Monitor
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Only notes** | Is the keyboard connected at all? | Controllers Off, Bend, pressure Off, Programs Off |
+| **Only controllers** | Which number does this knob send? | Notes Off, Bend, pressure Off, Programs Off |
+| **Everything** | With the clock, to check the sync of hardware | Clock, system On |
