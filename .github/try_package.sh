@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT
 # Installs the finished package the way a user would, checks the installed plugins with independent tools, and removes
 # them again. It changes the computer it runs on, so it refuses to run anywhere but in CI.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "try_package.sh: stopped at line $LINENO: $BASH_COMMAND" >&2' ERR
 [ "${CI:-}" = true ] || { echo "try_package.sh is only for CI" >&2; exit 1; }
 export BELETH_NETWORK_LOCAL=1  # Validators try every setting. Beleth Network must not send to anyone.
 packages="${1:?usage: try_package.sh <folder with the package>}"
@@ -42,7 +43,8 @@ esac
 must_have() {  # <count>
   local folder found
   for folder in "$clap_folder" "$vst3_folder"; do
-    found=$(find "$folder" -mindepth 1 -maxdepth 1 -name 'Beleth *' 2> /dev/null | wc -l)
+    # A new computer does not have these folders yet, which counts as no plugins.
+    found=$({ find "$folder" -mindepth 1 -maxdepth 1 -name 'Beleth *' 2> /dev/null || true; } | wc -l)
     [ "$found" -eq "$1" ] || { echo "$found instead of $1 plugins in $folder" >&2; exit 1; }
   done
 }
@@ -63,6 +65,7 @@ export CLAP_VALIDATOR PLUGINVAL LOGS
 check() {
   local name log
   name=$(basename "$1")
+  [ "$RUNNER_OS" != Windows ] || set -- "$(cygpath -w "$1")"
   log="$LOGS/$name.txt"
   case "$name" in
     # Version 0.4.1 deadlocks on every plugin with two presets. Fixed upstream after the release: drop the exclusion with
@@ -78,8 +81,12 @@ find "$clap_folder" "$vst3_folder" -mindepth 1 -maxdepth 1 -name 'Beleth *' -pri
 
 if [ "$RUNNER_OS" = macOS ]; then
   killall -9 AudioComponentRegistrar 2> /dev/null || true  # Finds new Audio Units at once.
-  auval -a 2> /dev/null | grep ' Blth ' > "$tools/units" || true
-  found=$(wc -l < "$tools/units")
+  for _ in $(seq 30); do
+    auval -a 2> /dev/null | grep ' Blth ' > "$tools/units" || true
+    found=$(wc -l < "$tools/units")
+    [ "$found" -lt "$expected" ] || break
+    sleep 2
+  done
   [ "$found" -eq "$expected" ] || { echo "macOS lists $found instead of $expected Audio Units" >&2; exit 1; }
   while read -r type code maker _; do
     auval -v "$type" "$code" "$maker" > "$LOGS/$code.txt" 2>&1 < /dev/null ||

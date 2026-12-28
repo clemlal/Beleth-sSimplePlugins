@@ -1,5 +1,5 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# The same line endings everywhere: shell scripts do not run with the ones Git writes on Windows.
+* text=auto eol=lf
 *.flac binary
 *.ttf binary
 *.png binary

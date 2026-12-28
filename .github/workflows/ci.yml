@@ -34,7 +34,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install packages
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev xvfb
+        # The last three are for the checks of the finished package.
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev xvfb libasound2 libfontconfig1
       - name: Configure
         run: cmake -B build ${{ matrix.options }} -DCMAKE_BUILD_TYPE=Release -DBELETH_WARNINGS_AS_ERRORS=ON
       - name: Build
