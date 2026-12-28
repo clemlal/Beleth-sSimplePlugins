@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    strategy:
+      matrix:
+        include:
+          - { name: macOS, os: macos-latest, options: -G Ninja "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" }
+          - { name: Windows, os: windows-latest, options: '' }
+          - { name: Linux, os: ubuntu-22.04, options: -G Ninja }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libx11-dev
+      - if: runner.os == 'macOS'
+        run: command -v ninja || brew install ninja
+      - run: cmake -B build ${{ matrix.options }} -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure --parallel 4
+      - name: Collect
+        run: |
+          package="beleth-simple-plugins-${GITHUB_REF_NAME}-${{ matrix.name }}"
+          mkdir -p "$package"/{CLAP,VST3}
+          find build/plugins -name "*.clap" -prune -exec cp -R {} "$package/CLAP" \;
+          find build/plugins -name "*.vst3" -prune -exec cp -R {} "$package/VST3" \;
+          if [ "$RUNNER_OS" = macOS ]; then
+            mkdir "$package/Components"
+            find build/plugins -name "*.component" -prune -exec cp -R {} "$package/Components" \;
+          fi
+          cp LICENSE THIRD_PARTY.md README.md "$package"
+          cp resources/ir/README.md "$package/IMPULSE_RESPONSES.md"
+          cp third_party/inter/LICENSE.txt "$package/FONT_LICENSE.txt"
+          cmake -E tar cf "$package.zip" --format=zip "$package"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: '*.zip'
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: packages
+      - run: gh release create "$GITHUB_REF_NAME" packages/*.zip --draft --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md."
+        env:
+          GH_TOKEN: ${{ github.token }}

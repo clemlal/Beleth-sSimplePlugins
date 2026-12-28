@@ -1,0 +1,11 @@
+name: Idea
+description: A new plugin or an improvement
+labels: [idea]
+body:
+  - type: textarea
+    id: job
+    attributes:
+      label: What are you trying to do?
+      description: Describe the job rather than another product's feature.
+    validations:
+      required: true

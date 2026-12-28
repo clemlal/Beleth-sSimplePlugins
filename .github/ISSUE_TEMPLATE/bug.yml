@@ -1,0 +1,25 @@
+name: Bug report
+description: Something sounds, looks or behaves wrong
+labels: [bug]
+body:
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin and version
+      placeholder: Beleth Gate 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: DAW, plugin format and system
+      placeholder: REAPER 7, VST3, Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do, and what happened?
+      description: Include the sample rate and buffer size if the problem is in the sound.
+    validations:
+      required: true
