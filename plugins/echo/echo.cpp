@@ -99,8 +99,8 @@ public:
         for (uint32_t t = 0; t < kTaps; ++t) {
             if (!params_.on(tapParam(t, kOn))) continue;
             const double feedback = params_.get(tapParam(t, kFeedback)) * 0.01;
-            // Number of repeats until 60 dB down.
-            const double repeats = feedback < 0.001 ? 1.0 : 1.0 + std::log(0.001) / std::log(feedback);
+            // Number of repeats until 80 dB down.
+            const double repeats = feedback < 0.001 ? 1.0 : 1.0 + std::log(0.0001) / std::log(feedback);
             longest = std::max(longest, repeats * tapSeconds(params_, t, tempo_));
         }
         return static_cast<uint32_t>(std::min(longest, 60.0) * sampleRate_);

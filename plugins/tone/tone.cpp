@@ -27,6 +27,8 @@ public:
         pink_.prepare(sampleRate);
     }
 
+    uint32_t tail() const override { return params_.on(kOn) ? kEndless : 0; }
+
     void reset() override {
         phase_ = position_ = 0.0;
         wasSweeping_ = false;

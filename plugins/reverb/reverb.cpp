@@ -85,7 +85,7 @@ public:
     }
 
     uint32_t tail() const override {
-        return static_cast<uint32_t>((params_.get(kDecay) + 0.001 * params_.get(kPreDelay)) * sampleRate_);
+        return static_cast<uint32_t>((4.0 / 3.0 * params_.get(kDecay) + 0.001 * params_.get(kPreDelay)) * sampleRate_);
     }
 
     void process(const AudioBlock& block) override {

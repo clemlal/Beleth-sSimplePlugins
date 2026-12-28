@@ -19,11 +19,12 @@ namespace bsp {
 
 class Graph;
 
-// Audio is always stereo. Input and output may point to the same memory.
+// Audio is stereo, except for plugins that offer other output layouts. Input and output may point to the same memory.
 struct AudioBlock {
+    static constexpr size_t kMaxOutputs = 12;
     const float* in[2] = {nullptr, nullptr};    // Silence for instruments.
     const float* side[2] = {nullptr, nullptr};  // Null when no sidechain is connected.
-    float* out[2] = {nullptr, nullptr};
+    float* out[kMaxOutputs] = {};               // As many as the layout has speakers, never null.
     uint32_t frames = 0;
     double tempo = 120.0;
     bool playing = false;
@@ -111,6 +112,10 @@ public:
         return curves_[curve * kCurvePoints + point].load(std::memory_order_relaxed);
     }
 
+    // Which of PluginInfo::outputLayouts is in use. Only changes while audio is stopped.
+    void setOutputLayout(size_t index) { outputLayout_.store(index, std::memory_order_relaxed); }
+    size_t outputLayout() const { return outputLayout_.load(std::memory_order_relaxed); }
+
     void setSampleRate(double rate) { sampleRate_.store(rate, std::memory_order_relaxed); }
     double sampleRate() const { return sampleRate_.load(std::memory_order_relaxed); }
 
@@ -124,6 +129,7 @@ private:
     std::atomic<uint32_t> logPosition_{0};
     std::array<std::atomic<float>, kCurves * kCurvePoints> curves_{};
     std::atomic<double> sampleRate_{48000.0};
+    std::atomic<size_t> outputLayout_{0};
 };
 
 class Processor {
@@ -157,7 +163,10 @@ public:
 
     // Latency for the current settings. Read when audio starts; the host restarts the plugin when it changes.
     virtual uint32_t latency(double /*sampleRate*/) const { return 0; }
+    // How long the sound goes on after its input or notes have ended, down to -80 dB. Latency and the first 100 ms are
+    // added by the host layer, which covers ordinary filters.
     virtual uint32_t tail() const { return 0; }
+    static constexpr uint32_t kEndless = 0x7FFFFFFF;
 
     // Slow work (loading files...). Called on the main thread whenever wantsMainThread() returned true.
     virtual bool wantsMainThread() const { return false; }
@@ -189,6 +198,12 @@ struct Preset {
     std::vector<Setting> settings;  // Everything not listed keeps its default.
 };
 
+// Where the output channels go: CLAP_SURROUND_FL and so on, in the order of the channels.
+struct SpeakerLayout {
+    std::string name;
+    std::vector<uint8_t> speakers;
+};
+
 struct PluginInfo {
     std::string id;  // Stable forever.
     std::string name;
@@ -204,6 +219,9 @@ struct PluginInfo {
     std::function<std::unique_ptr<Processor>(ParamStore&, Telemetry&)> createProcessor;
     std::function<std::unique_ptr<Graph>()> createGraph;  // Optional.
     int columns = 1;
+    // For plugins with more than two outputs. The host picks one, or gets the usual one.
+    std::vector<SpeakerLayout> outputLayouts;
+    size_t usualLayout = 0;
     // Optional button that loads a file; its path is stored under this text key.
     std::string fileKey;
     std::string fileLabel;

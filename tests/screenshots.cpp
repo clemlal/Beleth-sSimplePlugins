@@ -73,6 +73,12 @@ int main(int argc, char** argv) {
             rig.set("scale", 1.0);
         } else if (name == "sampler") {
             rig.load("Cello section");
+        } else if (name == "surround") {
+            rig.telemetry.setOutputLayout(4);
+            rig.set("direction", 40.0);
+            rig.set("height", 25.0);
+            rig.set("distance", 85.0);
+            rig.set("lfe", -6.0);
         } else if (name == "tone") {
             rig.set("on", 1.0);
         }

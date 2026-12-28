@@ -76,6 +76,8 @@ public:
     }
 
     uint32_t latency(double) const override { return Oversampler::kLatency; }
+    // The filter that removes DC works at 5 Hz, so it settles slowly.
+    uint32_t tail() const override { return static_cast<uint32_t>(0.4 * sampleRate_); }
 
     void process(const AudioBlock& block) override {
         update();

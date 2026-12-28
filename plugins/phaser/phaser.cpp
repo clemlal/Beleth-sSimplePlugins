@@ -71,7 +71,7 @@ public:
         }
     }
 
-    uint32_t tail() const override { return static_cast<uint32_t>(0.2 * sampleRate_); }
+    uint32_t tail() const override { return static_cast<uint32_t>(0.5 * sampleRate_); }
 
     void process(const AudioBlock& block) override {
         update();

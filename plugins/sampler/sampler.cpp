@@ -194,7 +194,11 @@ public:
         right_.snap();
     }
 
-    uint32_t tail() const override { return msToSamples(params_.get(kRelease), sampleRate_); }
+    uint32_t tail() const override {
+        // Two octaves down, a sound that plays to its end takes four times as long.
+        const double whole = params_.on(kWhole) ? 4000.0 * seconds_.load(std::memory_order_relaxed) : 0.0;
+        return msToSamples(std::max(whole, 2.0 * params_.get(kRelease)), sampleRate_);
+    }
 
     bool wantsMainThread() const override {
         if (!prepared_) return false;
@@ -389,6 +393,8 @@ private:
             recording_ = loadRecording(choice, file);
             sound_ = recording_.audio.frames() > 0 ? std::make_shared<const PitchedSample>(recording_.audio) : nullptr;
             foundKey_.store(recording_.key, std::memory_order_relaxed);
+            seconds_.store(sound_ != nullptr ? static_cast<double>(sound_->frames()) / sound_->sampleRate() : 0.0,
+                           std::memory_order_relaxed);
             loadedKey_ = key;
         }
         auto engine = std::make_unique<Engine>();
@@ -417,7 +423,7 @@ private:
     std::atomic<Engine*> incoming_{nullptr}, retired_{nullptr};
     std::array<std::atomic<double>, std::size(kShape)> built_{};
     std::atomic<uint32_t> builtRevision_{0};
-    std::atomic<double> foundKey_{-1.0};
+    std::atomic<double> foundKey_{-1.0}, seconds_{0.0};
     // Audio thread.
     std::unique_ptr<Engine> current_, previous_;
     std::array<Voice, kSlots> voices_;

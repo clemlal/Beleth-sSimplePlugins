@@ -94,7 +94,7 @@ public:
         for (Smoothed* s : {&dry_, &wet_, &consonants_}) s->snap();
     }
 
-    uint32_t tail() const override { return msToSamples(params_.get(kRelease) * 7.0, sampleRate_); }
+    uint32_t tail() const override { return msToSamples(params_.get(kRelease) * 9.0, sampleRate_); }
 
     void noteOn(int key, float) override {
         if (!played_) release(-1);  // The note that played by itself.

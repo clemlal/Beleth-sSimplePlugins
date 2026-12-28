@@ -376,3 +376,14 @@ Controls that are not listed stay at their starting value.
 | **Tom** | Waits out the long ring of a drum | Key A2, Low cut 70.0 Hz, High cut 400 Hz, Shortest gap 120 ms, Finds peak in 4.00 ms, Jumps up by 8.0 dB |
 | **Any hit, even level** | Follows only the rhythm: every note is equally loud | Softest 100, Loudest 100 |
 | **Silent, notes only** | Mutes the recording, to replace it with an instrument | Pass the audio Off |
+
+## Beleth Surround
+
+| Preset | Use | Settings |
+| --- | --- | --- |
+| **Voice in the centre** | Narrow and in front: dialogue belongs to the picture | Width 0°, Direction 0° |
+| **Music around the front** | Wide, off the centre, a little into the room | Width 90°, Distance 80 %, Use the centre 0 % |
+| **Behind the listener** | For crowds, echoes and surprises | Direction 180°, Width 80° |
+| **Everywhere** | All speakers alike, for rain, rooms and drones | Distance 0 %, Width 180° |
+| **Above** | From the height speakers of a 7.1.4 room | Height 100 %, Width 90° |
+| **Slow circle** | Once around the room in ten seconds | Turns by itself 0.10 Hz, Width 20° |

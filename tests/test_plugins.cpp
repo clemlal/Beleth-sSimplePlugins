@@ -58,6 +58,27 @@ TEST(all_survive_random_settings) {
         }
 }
 
+TEST(all_survive_sudden_changes) {
+    // Every control jumps from one end to the other while the sound goes on. Nothing may feed back out of control.
+    std::mt19937 random(11);
+    for (const PluginInfo* plugin : allPlugins()) {
+        Rig rig(*plugin);
+        rig.start();
+        for (int round = 0; round < 400; ++round) {
+            for (const ParamInfo& p : rig.params.infos())
+                if (random() % 3 != 0) rig.params.set(p.id, random() % 2 == 0 ? p.min : p.max);
+            if (round % 10 == 0 && rig.processor->wantsMainThread()) rig.processor->runOnMainThread();
+            rig.processor->midi(MidiMessage::noteOn(0, 36 + round % 48, 100));
+            Stereo audio = noise(500 + random() % 5000, 0.5f, static_cast<unsigned>(round));
+            rig.run(audio);
+            const bool good = allFinite(audio) && peak(audio.left) < 1000.0f && peak(audio.right) < 1000.0f;
+            if (!good) std::printf("  %s: peak %g\n", plugin->name.c_str(), static_cast<double>(peak(audio.left)));
+            CHECK(good);
+            if (!good) break;
+        }
+    }
+}
+
 TEST(all_presets_sound_reasonable) {
     // At the level the presets are made for, none may explode, vanish, or jump far from the volume of the input.
     const Stereo source = programme(48000 * 3, -18.0, 2.0, 6.0);
@@ -70,8 +91,9 @@ TEST(all_presets_sound_reasonable) {
             Stereo audio = source;
             rig.run(audio, 256, &source);
             // Plucked and struck notes fade away, so instruments are judged by their first second.
-            const double change = plugin->instrument ? rmsDb(audio.left, 0, 48000) + 18.0
-                                                     : rmsDb(audio.left, 48000) - rmsDb(source.left, 48000);
+            const double left = plugin->instrument ? rmsDb(audio.left, 0, 48000) : rmsDb(audio.left, 48000);
+            const double right = plugin->instrument ? rmsDb(audio.right, 0, 48000) : rmsDb(audio.right, 48000);
+            const double change = std::max(left, right) - (plugin->instrument ? -18.0 : rmsDb(source.left, 48000));
             // One is silent on purpose, and some wait for a file.
             const bool needsFile = std::any_of(preset.settings.begin(), preset.settings.end(),
                                                [](const Setting& setting) { return setting.text == "Your file"; });
@@ -1477,6 +1499,96 @@ TEST(trigger_times_and_velocities_are_exact) {
     Stereo copy = steady;
     clean.run(copy);
     CHECK(copy.left == steady.left);
+}
+
+namespace {
+// What each speaker of a layout gets from a mono sound of level 1.
+std::vector<float> speakerLevels(size_t layout, std::initializer_list<std::pair<const char*, double>> settings) {
+    Rig rig(surround::info());
+    rig.telemetry.setOutputLayout(layout);
+    for (const auto& [key, value] : settings) rig.set(key, value);
+    rig.start();
+    rig.wholeOutputs = true;
+    Stereo audio(64);
+    std::fill(audio.left.begin(), audio.left.end(), 1.0f);  // The left side carries it.
+    rig.run(audio, 64);
+    std::vector<float> levels = {audio.left[63], audio.right[63]};
+    for (size_t s = 2; s < surround::info().outputLayouts[layout].speakers.size(); ++s)
+        levels.push_back(rig.more[s][63]);
+    return levels;
+}
+}  // namespace
+
+TEST(surround_is_transparent_by_default) {
+    const Stereo source = noise(4800, 0.5f);
+    for (const size_t layout : {0u, 2u, 3u, 4u}) {
+        Rig rig(surround::info());
+        rig.telemetry.setOutputLayout(layout);
+        rig.start();
+        rig.wholeOutputs = true;
+        Stereo audio = source;
+        rig.run(audio);
+        double worst = 0.0;
+        for (size_t i = 0; i < audio.size(); ++i)
+            worst = std::max({worst, std::fabs(static_cast<double>(audio.left[i] - source.left[i])),
+                              std::fabs(static_cast<double>(audio.right[i] - source.right[i]))});
+        CHECK(worst < 1e-6);
+        for (size_t s = 2; s < surround::info().outputLayouts[layout].speakers.size(); ++s)
+            CHECK(peak(rig.more[s]) < 1e-6f);
+    }
+}
+
+TEST(surround_points_where_it_says) {
+    // Straight at a speaker, only that one plays. Order: L R C LFE Lb Rb Ls Rs, then the four above.
+    for (const auto& [direction, speaker] :
+         {std::pair{-30.0, 0u}, {30.0, 1u}, {0.0, 2u}, {-135.0, 4u}, {135.0, 5u}, {-90.0, 6u}, {90.0, 7u}}) {
+        const auto levels = speakerLevels(4, {{"width", 0.0}, {"direction", direction}});
+        for (size_t s = 0; s < levels.size(); ++s) CHECK_NEAR(levels[s], s == speaker ? 1.0 : 0.0, 1e-3);
+    }
+    // Above, the corners are at 45 degrees.
+    const auto high = speakerLevels(4, {{"width", 0.0}, {"direction", 135.0}, {"height", 100.0}});
+    for (size_t s = 0; s < high.size(); ++s) CHECK_NEAR(high[s], s == 11 ? 1.0 : 0.0, 1e-3);
+    // The two gains between two speakers follow the sine law of vector base panning.
+    const auto between = speakerLevels(2, {{"width", 0.0}, {"direction", 50.0}});
+    CHECK_NEAR(between[1] / between[5], std::sin(kPi / 3.0) / std::sin(kPi / 9.0), 1e-3);
+    // Without the centre speaker, a sound in the middle comes from both sides of it.
+    const auto split = speakerLevels(2, {{"width", 0.0}, {"centre", 0.0}});
+    CHECK_NEAR(split[0], std::sqrt(0.5), 1e-3);
+    CHECK_NEAR(split[1], std::sqrt(0.5), 1e-3);
+    CHECK(split[2] == 0.0f);
+}
+
+TEST(surround_is_equally_loud_everywhere) {
+    for (size_t layout = 0; layout < surround::info().outputLayouts.size(); ++layout)
+        for (int direction = -180; direction <= 180; direction += 15)
+            for (const double distance : {0.0, 60.0, 100.0})
+                for (const double height : {0.0, 40.0}) {
+                    double power = 0.0;
+                    for (const float level : speakerLevels(
+                             layout,
+                             {{"direction", direction}, {"distance", distance}, {"height", height}, {"centre", 30.0}}))
+                        power += static_cast<double>(level) * static_cast<double>(level);
+                    CHECK_NEAR(power, 1.0, 1e-3);
+                }
+}
+
+TEST(surround_turns_and_feeds_the_lfe) {
+    // One turn in two seconds: after half a second the sound is a quarter turn further, on the right.
+    Rig rig(surround::info());
+    rig.telemetry.setOutputLayout(3);
+    for (const auto& [key, value] : {std::pair{"width", 0.0}, {"spin", 0.5}, {"lfe", 0.0}}) rig.set(key, value);
+    rig.start();
+    rig.wholeOutputs = true;
+    Stereo audio = sine(24000, 40.0, 0.5f);
+    rig.run(audio);
+    CHECK_NEAR(peak(rig.more[7], 22000, 24000), 1.0, 0.02);  // Both sides of the source, 0.5 each.
+    CHECK(peak(audio.left, 22000) < 0.01f);
+    // The LFE gets what is below 120 Hz, and nothing else.
+    CHECK_NEAR(gainToDb(peak(rig.more[3], 12000, 24000) / 0.5f), 0.0, 0.2);
+    rig.start();
+    Stereo high = sine(24000, 1000.0, 0.5f);
+    rig.run(high);
+    CHECK(gainToDb(peak(rig.more[3], 12000, 24000) / 0.5f) < -70.0f);
 }
 
 int main(int argc, char** argv) { return check::runAll(argc, argv); }

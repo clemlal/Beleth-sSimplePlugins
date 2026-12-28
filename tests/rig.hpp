@@ -49,6 +49,7 @@ BELETH_DECLARE(vocoder)
 BELETH_DECLARE(sampler)
 BELETH_DECLARE(drums)
 BELETH_DECLARE(trigger)
+BELETH_DECLARE(surround)
 
 namespace bsp::testing {
 
@@ -59,7 +60,7 @@ inline std::vector<const PluginInfo*> allPlugins() {
             &steps::info(),   &control::info(),   &monitor::info(),   &chorus::info(),     &phaser::info(),
             &tremolo::info(), &saturator::info(), &transient::info(), &tone::info(),       &meter::info(),
             &pitch::info(),   &spectral::info(),  &tune::info(),      &vocoder::info(),    &sampler::info(),
-            &drums::info(),   &trigger::info()};
+            &drums::info(),   &trigger::info(),   &surround::info()};
 }
 
 struct Stereo {
@@ -92,7 +93,15 @@ public:
     }
     void start() {
         processor->prepare(rate, kMaxBlock);
+        for (std::vector<float>& channel : more) channel.assign(kMaxBlock, 0.0f);
         processor->reset();
+    }
+    // The outputs of a surround layout beyond left and right.
+    void addOutputs(AudioBlock& block, uint32_t at) {
+        for (size_t c = 2; c < AudioBlock::kMaxOutputs; ++c) {
+            if (more[c].size() < at + block.frames) more[c].resize(at + block.frames);
+            block.out[c] = more[c].data() + at;
+        }
     }
     // Processes in place, like most hosts do.
     void run(Stereo& audio, uint32_t blockSize = 256, const Stereo* side = nullptr) {
@@ -107,6 +116,7 @@ public:
                 block.side[1] = side->right.data() + at;
             }
             block.tempo = tempo;
+            addOutputs(block, wholeOutputs ? static_cast<uint32_t>(at) : 0);
             midiOut.clear();
             processor->process(block);
         }
@@ -135,6 +145,7 @@ public:
                 block.in[0] = block.in[1] = silence.data();
                 block.out[0] = left.data();
                 block.out[1] = right.data();
+                addOutputs(block, 0);
                 block.tempo = tempo;
                 block.playing = playing;
                 block.beat = songStart + static_cast<double>(clock + at) * tempo / 60.0 / rate;
@@ -155,6 +166,8 @@ public:
     int64_t clock = 0;
     bool playing = false;
     double songStart = 0.0;
+    std::array<std::vector<float>, AudioBlock::kMaxOutputs> more;
+    bool wholeOutputs = false;  // Keeps everything in `more`, not only the last block. Allocates while running.
     static constexpr uint32_t kMaxBlock = 4096;
 };
 

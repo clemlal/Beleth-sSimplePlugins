@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -275,6 +276,92 @@ TEST(window_menus_work) {
     editor.wheel({{w - 180.0f, 100.0f}}, -1000.0f);  // Down to the last entry.
     click(w - 180.0f, static_cast<float>(editor.height()) - 5.0f - 10.0f);
     CHECK(presets.current() == static_cast<int>(info.presets.size()));
+}
+
+// How the plugins name their factory presets to hosts: 000, 001...
+static std::string keyOf(size_t preset) {
+    const std::string number = std::to_string(preset);
+    return std::string(3 - std::min<size_t>(3, number.size()), '0') + number;
+}
+
+TEST(host_is_told_when_the_sound_ends) {
+    // DAWs stop a plugin, or a render, when its tail is over. Whatever is cut off then has to be too soft to hear.
+    for (const PluginInfo* info : allPlugins()) {
+        if (info->noteEffect) continue;
+        for (size_t preset = 0; preset <= info->presets.size(); ++preset) {
+            Host host(*info);
+            const auto* loader = host.extension<clap_plugin_preset_load_t>(CLAP_EXT_PRESET_LOAD);
+            const auto* tail = host.extension<clap_plugin_tail_t>(CLAP_EXT_TAIL);
+            CHECK(loader->from_location(host.plugin, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr,
+                                        keyOf(preset).c_str()));
+            host.plugin->activate(host.plugin, 48000.0, 1, 512);
+            const auto play = [&host](uint32_t frames, float amplitude) {
+                float loudest = 0.0f;
+                for (uint32_t done = 0; done < frames; done += 512) {
+                    Stereo audio = noise(512, amplitude, done + 1);
+                    host.process(audio);
+                    loudest = std::max({loudest, peak(audio.left), peak(audio.right)});
+                }
+                return loudest;
+            };
+            if (info->receivesNotes()) host.addMidi(0, 0x90, 48, 127);
+            play(24000, 0.5f);
+            if (info->receivesNotes()) host.addMidi(0, 0x80, 48, 0);
+            const uint32_t frames = tail->get(host.plugin);
+            if (frames == std::numeric_limits<uint32_t>::max()) continue;  // Never ends, and says so.
+            play(frames, 0.0f);
+            const float rest = play(4800, 0.0f);
+            if (rest > 3e-4f)
+                std::printf("  %s, preset %zu: %.1f dB after %u samples\n", info->name.c_str(), preset,
+                            static_cast<double>(gainToDb(rest)), frames);
+            CHECK(rest <= 3e-4f);
+        }
+    }
+}
+
+TEST(host_chooses_the_speakers) {
+    Host host(surround::info());
+    const auto* map = host.extension<clap_plugin_surround_t>(CLAP_EXT_SURROUND);
+    const auto* push = host.extension<clap_plugin_configurable_audio_ports_t>(CLAP_EXT_CONFIGURABLE_AUDIO_PORTS);
+    const auto* list = host.extension<clap_plugin_audio_ports_config_t>(CLAP_EXT_AUDIO_PORTS_CONFIG);
+    const auto channels = [&host] {
+        clap_audio_port_info_t port = {};
+        CHECK(host.ports->get(host.plugin, 0, false, &port));
+        CHECK(port.in_place_pair == CLAP_INVALID_ID);
+        return port.channel_count;
+    };
+    CHECK(channels() == 6);
+
+    // Asked for by the number of channels, with or without names for them.
+    clap_audio_port_configuration_request_t wanted[2] = {{true, 0, 2, CLAP_PORT_STEREO, nullptr},
+                                                         {false, 0, 12, CLAP_PORT_SURROUND, nullptr}};
+    CHECK(push->can_apply_configuration(host.plugin, wanted, 2) && channels() == 6);
+    CHECK(push->apply_configuration(host.plugin, wanted, 2) && channels() == 12);
+    uint8_t speakers[12] = {};
+    CHECK(map->get_channel_map(host.plugin, false, 0, speakers, 12) == 12 && speakers[11] == CLAP_SURROUND_TBR);
+    CHECK(map->get_channel_map(host.plugin, false, 0, speakers, 6) == 0);
+    const uint8_t strange[6] = {5, 4, 3, 2, 1, 0};
+    wanted[1] = {false, 0, 6, CLAP_PORT_SURROUND, strange};
+    CHECK(!push->apply_configuration(host.plugin, wanted, 2) && channels() == 12);
+    wanted[1] = {false, 0, 5, nullptr, nullptr};
+    CHECK(!push->can_apply_configuration(host.plugin, wanted, 2));
+    wanted[0].channel_count = 1;
+    CHECK(!push->can_apply_configuration(host.plugin, wanted, 1));
+
+    // Or picked from the list, but never while audio runs.
+    CHECK(list->count(host.plugin) == 5 && list->select(host.plugin, 3) && channels() == 8);
+    CHECK(!list->select(host.plugin, 5));
+    CHECK(host.plugin->activate(host.plugin, 48000.0, 1, 256));
+    CHECK(!list->select(host.plugin, 0) && channels() == 8);
+    // This host only takes two of the eight channels, which must do no harm.
+    Stereo audio = noise(256, 0.5f);
+    CHECK(host.process(audio) != CLAP_PROCESS_ERROR && peak(audio.left) > 0.1f);
+    host.plugin->deactivate(host.plugin);
+
+    // Stereo plugins have no such choice.
+    Host stereo(trim::info());
+    CHECK(stereo.extension<void>(CLAP_EXT_SURROUND) == nullptr);
+    CHECK(stereo.extension<void>(CLAP_EXT_CONFIGURABLE_AUDIO_PORTS) == nullptr);
 }
 
 TEST(window_opens_files) {

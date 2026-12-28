@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -149,6 +150,7 @@ private:
         hostLatency_ = hostExtension<clap_host_latency_t>(CLAP_EXT_LATENCY);
         hostTimer_ = hostExtension<clap_host_timer_support_t>(CLAP_EXT_TIMER_SUPPORT);
         hostPresets_ = hostExtension<clap_host_preset_load_t>(CLAP_EXT_PRESET_LOAD);
+        telemetry_.setOutputLayout(info_.usualLayout);
         processor_ = info_.createProcessor(params_, telemetry_);
         if (processor_ != nullptr) processor_->setMidiOut(&midiOut_);
         return processor_ != nullptr;
@@ -158,6 +160,7 @@ private:
         sampleRate_ = sampleRate;
         telemetry_.setSampleRate(sampleRate);
         silence_.assign(maxFrames, 0.0f);
+        unheard_.assign(maxFrames, 0.0f);
         const uint32_t latency = processor_->latency(sampleRate);
         const bool latencyMoved = latency != latency_;
         latency_ = latency;
@@ -190,6 +193,13 @@ private:
     void checkLatency() {
         if (active_ && processor_->latency(sampleRate_) != latency_ && !restartRequested_.exchange(true))
             host_->request_restart(host_);
+    }
+
+    // How long the plugin still sounds after its input has gone silent: the delay it adds, the ringing of ordinary
+    // filters, and whatever the processor knows about.
+    uint32_t tail() const {
+        const uint64_t all = uint64_t{processor_->tail()} + latency_ + static_cast<uint64_t>(0.1 * sampleRate_);
+        return all >= Processor::kEndless ? std::numeric_limits<uint32_t>::max() : static_cast<uint32_t>(all);
     }
 
     void collectUiEvents(const clap_output_events_t* out) {
@@ -257,6 +267,48 @@ private:
         return buffer.data32[std::min(channel, buffer.channel_count - 1)];
     }
 
+    // ---- Output layouts ----
+
+    const SpeakerLayout* layout(size_t index) const {
+        return index < info_.outputLayouts.size() ? &info_.outputLayouts[index] : nullptr;
+    }
+    static const char* portType(size_t channels) { return channels == 2 ? CLAP_PORT_STEREO : CLAP_PORT_SURROUND; }
+    uint32_t outputChannels() const {
+        const SpeakerLayout* now = layout(telemetry_.outputLayout());
+        return now != nullptr ? static_cast<uint32_t>(now->speakers.size()) : 2u;
+    }
+
+    // The layout that fits what the host asks for, or -1. The input stays stereo.
+    int layoutFor(const clap_audio_port_configuration_request_t* requests, uint32_t count) const {
+        int found = static_cast<int>(telemetry_.outputLayout());
+        for (uint32_t r = 0; r < count; ++r) {
+            const clap_audio_port_configuration_request_t& request = requests[r];
+            if (request.port_index != 0) return -1;
+            if (request.is_input) {
+                if (request.channel_count != 2) return -1;
+                continue;
+            }
+            const bool hasMap = request.port_type != nullptr && request.port_details != nullptr &&
+                                std::strcmp(request.port_type, CLAP_PORT_SURROUND) == 0;
+            found = -1;
+            for (size_t i = 0; i < info_.outputLayouts.size() && found < 0; ++i) {
+                const std::vector<uint8_t>& speakers = info_.outputLayouts[i].speakers;
+                if (speakers.size() == request.channel_count &&
+                    (!hasMap ||
+                     std::equal(speakers.begin(), speakers.end(), static_cast<const uint8_t*>(request.port_details))))
+                    found = static_cast<int>(i);
+            }
+            if (found < 0) return -1;
+        }
+        return found;
+    }
+
+    bool useLayout(int index) {
+        if (active_ || index < 0 || layout(static_cast<size_t>(index)) == nullptr) return false;
+        telemetry_.setOutputLayout(static_cast<size_t>(index));
+        return true;
+    }
+
     clap_process_status process(const clap_process_t& process) {
         const ScopedFlushDenormals noDenormals;
         if (process.audio_outputs_count == 0 || process.audio_outputs[0].channel_count < 2 ||
@@ -271,6 +323,9 @@ private:
             whole.side[c] = info_.sidechain ? inputChannel(process, sidePort, c) : nullptr;
             whole.out[c] = process.audio_outputs[0].data32[c];
         }
+        const uint32_t outputs = outputChannels(), given = std::min(outputs, process.audio_outputs[0].channel_count);
+        for (uint32_t c = 2; c < outputs; ++c)
+            whole.out[c] = c < given ? process.audio_outputs[0].data32[c] : unheard_.data();
         if (process.transport != nullptr && (process.transport->flags & CLAP_TRANSPORT_HAS_TEMPO) != 0 &&
             process.transport->tempo > 0.0)
             tempo_ = process.transport->tempo;
@@ -300,9 +355,9 @@ private:
             part.beat += position * tempo_ / 60.0 / sampleRate_;
             for (int c = 0; c < 2; ++c) {
                 part.in[c] += position;
-                part.out[c] += position;
                 if (part.side[c] != nullptr) part.side[c] += position;
             }
+            for (uint32_t c = 0; c < outputs; ++c) part.out[c] += position;
             processor_->process(part);
             position = end;
         }
@@ -375,6 +430,10 @@ private:
     static const clap_plugin_params_t kParams;
     static const clap_plugin_state_t kState;
     static const clap_plugin_audio_ports_t kAudioPorts;
+    static const clap_plugin_configurable_audio_ports_t kConfigurablePorts;
+    static const clap_plugin_audio_ports_config_t kPortsConfig;
+    static const clap_plugin_audio_ports_config_info_t kPortsConfigInfo;
+    static const clap_plugin_surround_t kSurround;
     static const clap_plugin_note_ports_t kNotePorts;
     static const clap_plugin_latency_t kLatency;
     static const clap_plugin_tail_t kTail;
@@ -398,6 +457,7 @@ private:
     const clap_host_preset_load_t* hostPresets_ = nullptr;
 
     std::vector<float> silence_;
+    std::vector<float> unheard_;  // For outputs that the host does not take.
     double sampleRate_ = 48000.0;
     double tempo_ = 120.0;
     uint32_t latency_ = 0;
@@ -504,10 +564,66 @@ const clap_plugin_audio_ports_t Instance::kAudioPorts = {
         out->id = index;
         copyText(out->name, sizeof(out->name), !isMain ? "Sidechain" : isInput ? "Input" : "Output");
         out->flags = isMain ? static_cast<uint32_t>(CLAP_AUDIO_PORT_IS_MAIN) : 0u;
-        out->channel_count = 2;
-        out->port_type = CLAP_PORT_STEREO;
-        out->in_place_pair = isMain && !info.instrument ? 0 : CLAP_INVALID_ID;
+        out->channel_count = isInput ? 2 : self(plugin).outputChannels();
+        out->port_type = portType(out->channel_count);
+        const bool sameShape = !info.instrument && info.outputLayouts.empty();
+        out->in_place_pair = isMain && sameShape ? 0 : CLAP_INVALID_ID;
         return true;
+    }};
+
+const clap_plugin_configurable_audio_ports_t Instance::kConfigurablePorts = {
+    [](const clap_plugin_t* p, const clap_audio_port_configuration_request_t* requests, uint32_t count) {
+        return self(p).layoutFor(requests, count) >= 0;
+    },
+    [](const clap_plugin_t* p, const clap_audio_port_configuration_request_t* requests, uint32_t count) {
+        return self(p).useLayout(self(p).layoutFor(requests, count));
+    }};
+
+// The same choice for hosts that prefer to pick from a list.
+const clap_plugin_audio_ports_config_t Instance::kPortsConfig = {
+    [](const clap_plugin_t* p) { return static_cast<uint32_t>(self(p).info_.outputLayouts.size()); },
+    [](const clap_plugin_t* p, uint32_t index, clap_audio_ports_config_t* out) {
+        const SpeakerLayout* layout = self(p).layout(index);
+        if (layout == nullptr) return false;
+        std::memset(out, 0, sizeof(*out));
+        out->id = index;
+        copyText(out->name, sizeof(out->name), layout->name);
+        out->input_port_count = out->output_port_count = 1;
+        out->has_main_input = out->has_main_output = true;
+        out->main_input_channel_count = 2;
+        out->main_input_port_type = CLAP_PORT_STEREO;
+        out->main_output_channel_count = static_cast<uint32_t>(layout->speakers.size());
+        out->main_output_port_type = portType(layout->speakers.size());
+        return true;
+    },
+    [](const clap_plugin_t* p, clap_id id) { return self(p).useLayout(static_cast<int>(std::min(id, 0xFFFFu))); }};
+
+const clap_plugin_audio_ports_config_info_t Instance::kPortsConfigInfo = {
+    [](const clap_plugin_t* p) { return static_cast<clap_id>(self(p).telemetry_.outputLayout()); },
+    [](const clap_plugin_t* p, clap_id config, uint32_t port, bool isInput, clap_audio_port_info_t* out) {
+        const SpeakerLayout* layout = self(p).layout(config);
+        if (layout == nullptr || !kAudioPorts.get(p, port, isInput, out)) return false;
+        if (!isInput) {
+            out->channel_count = static_cast<uint32_t>(layout->speakers.size());
+            out->port_type = portType(out->channel_count);
+        }
+        return true;
+    }};
+
+const clap_plugin_surround_t Instance::kSurround = {
+    [](const clap_plugin_t* p, uint64_t mask) {
+        for (const SpeakerLayout& layout : self(p).info_.outputLayouts) {
+            uint64_t own = 0;
+            for (const uint8_t speaker : layout.speakers) own |= uint64_t{1} << speaker;
+            if (own == mask) return true;
+        }
+        return false;
+    },
+    [](const clap_plugin_t* p, bool isInput, uint32_t port, uint8_t* map, uint32_t capacity) {
+        const SpeakerLayout* layout = self(p).layout(self(p).telemetry_.outputLayout());
+        if (isInput || port != 0 || layout == nullptr || capacity < layout->speakers.size()) return 0u;
+        std::copy(layout->speakers.begin(), layout->speakers.end(), map);
+        return static_cast<uint32_t>(layout->speakers.size());
     }};
 
 const clap_plugin_note_ports_t Instance::kNotePorts = {
@@ -526,7 +642,7 @@ const clap_plugin_note_ports_t Instance::kNotePorts = {
     }};
 
 const clap_plugin_latency_t Instance::kLatency = {[](const clap_plugin_t* p) { return self(p).latency_; }};
-const clap_plugin_tail_t Instance::kTail = {[](const clap_plugin_t* p) { return self(p).processor_->tail(); }};
+const clap_plugin_tail_t Instance::kTail = {[](const clap_plugin_t* p) { return self(p).tail(); }};
 
 const clap_plugin_gui_t Instance::kGui = {
     [](const clap_plugin_t*, const char* api, bool floating) { return !floating && std::strcmp(api, kWindowApi) == 0; },
@@ -620,6 +736,14 @@ const void* Instance::extension(const char* id) const {
     if (is(CLAP_EXT_PARAMS)) return &kParams;
     if (is(CLAP_EXT_STATE)) return &kState;
     if (is(CLAP_EXT_AUDIO_PORTS)) return &kAudioPorts;
+    if (!info_.outputLayouts.empty()) {
+        if (is(CLAP_EXT_CONFIGURABLE_AUDIO_PORTS) || is(CLAP_EXT_CONFIGURABLE_AUDIO_PORTS_COMPAT))
+            return &kConfigurablePorts;
+        if (is(CLAP_EXT_AUDIO_PORTS_CONFIG)) return &kPortsConfig;
+        if (is(CLAP_EXT_AUDIO_PORTS_CONFIG_INFO) || is(CLAP_EXT_AUDIO_PORTS_CONFIG_INFO_COMPAT))
+            return &kPortsConfigInfo;
+        if (is(CLAP_EXT_SURROUND) || is(CLAP_EXT_SURROUND_COMPAT)) return &kSurround;
+    }
     if (is(CLAP_EXT_NOTE_PORTS)) return info_.receivesNotes() || info_.sendsNotes() ? &kNotePorts : nullptr;
     if (is(CLAP_EXT_LATENCY)) return &kLatency;
     if (is(CLAP_EXT_TAIL)) return &kTail;

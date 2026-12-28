@@ -77,7 +77,6 @@ public:
         return static_cast<uint32_t>(static_cast<double>(longestPeriod(params_.geti(kRange), sampleRate)) * 0.5) +
                msToSamples(kFadeMs, sampleRate) + 4;
     }
-    uint32_t tail() const override { return latency(sampleRate_); }
 
     void process(const AudioBlock& block) override {
         const bool correct = params_.on(kCorrect);

@@ -55,7 +55,7 @@ public:
         volume_.snap();
     }
 
-    uint32_t tail() const override { return static_cast<uint32_t>(params_.get(kRelease) * 0.001 * sampleRate_); }
+    uint32_t tail() const override { return msToSamples(2.0 * params_.get(kRelease), sampleRate_); }
 
     void noteOn(int key, float velocity) override {
         Voice* chosen = nullptr;

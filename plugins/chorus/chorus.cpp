@@ -60,11 +60,14 @@ public:
             const float in[2] = {block.in[0][i], block.in[1][i]};
             const float feedback = feedback_.next(), delay = delay_.next(), depth = depth_.next();
             const double offset = static_cast<double>(offset_.next());
-            float level[kMaxVoices];
-            for (int v = 0; v < kMaxVoices; ++v) level[v] = level_[v].next();
+            float level[kMaxVoices], together = 0.0f;
+            for (int v = 0; v < kMaxVoices; ++v) together += level[v] = level_[v].next();
+            // The voices can add up to more than one, so the feedback is shared between them. This has to follow their
+            // real levels: while five of six voices fade out, the sixth alone would otherwise feed back too much.
+            const float share = feedback / std::max(1.0f, together);
             float wet[2] = {};
             for (int side = 0; side < 2; ++side) {
-                lines_[side].push(in[side] + feedback * last_[side]);
+                lines_[side].push(in[side] + share * last_[side]);
                 for (int v = 0; v < kMaxVoices; ++v) {
                     if (level[v] < 1e-5f) continue;
                     // Voices that are fading out keep moving in the place they had.
@@ -90,8 +93,7 @@ private:
         const int voices = params_.geti(kVoices);
         for (int v = 0; v < kMaxVoices; ++v)
             level_[v].setTarget(v < voices ? 1.0f / std::sqrt(static_cast<float>(voices)) : 0.0f);
-        // Several voices can add up to more than one, so the feedback is shared between them.
-        feedback_.setTarget(params_.getf(kFeedback) * 0.01f / std::sqrt(static_cast<float>(voices)));
+        feedback_.setTarget(params_.getf(kFeedback) * 0.01f);
         delay_.setTarget(params_.getf(kDelay));
         depth_.setTarget(params_.getf(kDepth));
         offset_.setTarget(params_.getf(kOffset) / 360.0f);

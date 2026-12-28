@@ -123,6 +123,18 @@ class EqProcessor final : public Processor {
 public:
     using Processor::Processor;
 
+    // Narrow bands ring for longer the lower they are.
+    uint32_t tail() const override {
+        double seconds = 0.0;
+        for (uint32_t b = 0; b < kBands; ++b) {
+            if (!isActive(b)) continue;
+            const double boost = usesGain(params_.geti(bandParam(b, kType))) ? params_.get(bandParam(b, kGain)) : 0.0;
+            const double q = params_.get(bandParam(b, kQ)) * std::pow(10.0, std::max(0.0, boost) / 40.0);
+            seconds = std::max(seconds, std::log(1e4) * q / (kPi * params_.get(bandParam(b, kFrequency))));
+        }
+        return static_cast<uint32_t>(seconds * telemetry_.sampleRate());
+    }
+
     void prepare(double sampleRate, uint32_t) override {
         for (Band& b : bands_) b.prepare(sampleRate);
         output_.prepare(sampleRate);
