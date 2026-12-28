@@ -25,24 +25,36 @@ to the hardest. We follow the *job*, never the original's code, presets, texts o
 | Step sequencer | Beleth Steps |
 | MIDI controllers and programs | Beleth Control |
 | MIDI monitor | Beleth Monitor |
+| Chorus, flanger, vibrato | Beleth Chorus |
+| Phaser | Beleth Phaser |
+| Tremolo and auto-pan | Beleth Tremolo |
+| Saturation and distortion | Beleth Saturator |
+| Transient shaping | Beleth Transient |
+| Test tones and noise | Beleth Tone |
+| Loudness and correlation meter | Beleth Meter |
+| Pitch shifter | Beleth Pitch |
+| Spectral noise reduction | Beleth Spectral |
+| Tuner and pitch correction | Beleth Tune |
+| Vocoder | Beleth Vocoder |
+| Sampler | Beleth Sampler |
+| Drum synthesiser | Beleth Drums |
+| Audio to MIDI triggers | Beleth Trigger |
+| Surround panner | Beleth Surround |
+| Audio over the local network | Beleth Network |
 
-## Next, in this order
+That is every job on the first list. New ones are welcome when they are as clear as these.
 
-1. **Drum synth**: kick, snare and hats made from simple oscillators and noise.
-2. **Sampler**: play one file across the keyboard, with an envelope.
-3. **Spectral processor**: FFT equaliser, gate and noise reduction.
-4. **Vocoder**
-5. **Pitch shifter**
-6. **Tuner and pitch correction**
-7. **Surround panner**: needs more than stereo, so the framework has to grow first.
-8. **Network audio**: send audio between computers on a local network.
+## Before 1.0
+
+1. **Real sessions**: people trying every plugin in their DAW, on macOS, Windows and Linux. This matters most.
+2. **Signed and notarised macOS releases**, so that nobody has to click through warnings.
+3. **Freeze** the parameters, so that projects keep working from then on.
 
 ## Improvements to what exists
 
 - Mono and mono-to-stereo versions of the effects
 - Typing exact values in the window
 - Keyboard and screen reader access
-- Signed and notarised macOS releases
 - An optional Max for Live version, the only way to show our window inside Ableton Live's device chain
 
 ## Not planned

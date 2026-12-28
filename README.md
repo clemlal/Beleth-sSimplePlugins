@@ -9,20 +9,58 @@ of tools everywhere. Every plugin here is an original implementation with its ow
 
 ## Plugins
 
-### Audio
+### Level and dynamics
 
 | Plugin | What it does | Added latency |
 | --- | --- | --- |
 | **Beleth Trim** | Gain, balance, width, polarity | None |
 | **Beleth Gate** | Noise gate with hysteresis, hold, sidechain | None (lookahead optional) |
-| **Beleth Echo** | Four-tap delay, in milliseconds or notes | None |
 | **Beleth Compressor** | Soft knee, peak or RMS, sidechain, parallel mix | None (lookahead optional) |
-| **Beleth Limiter** | Brickwall limiter, optional true peak | 0.5 to 5 ms, your choice |
-| **Beleth EQ** | Eight bands, draggable curve, spectrum | None |
-| **Beleth Reverb** | Algorithmic reverb, rooms to long halls | None |
 | **Beleth Multiband** | Four-band compressor | None |
+| **Beleth Limiter** | Brickwall limiter, optional true peak | 0.5 to 5 ms, your choice |
+| **Beleth Transient** | Makes attacks and sustain louder or softer | None |
+
+### Colour, space and movement
+
+| Plugin | What it does | Added latency |
+| --- | --- | --- |
+| **Beleth EQ** | Eight bands, draggable curve, spectrum | None |
+| **Beleth Saturator** | Tape warmth to fuzz, oversampled | 0.1 ms |
+| **Beleth Echo** | Four-tap delay, in milliseconds or notes | None |
+| **Beleth Reverb** | Algorithmic reverb, rooms to long halls | None |
 | **Beleth Convolver** | Convolution reverb, six spaces included, loads WAV, AIFF and FLAC | None |
-| **Beleth Synth** | Small polyphonic synthesiser | None |
+| **Beleth Chorus** | Chorus, flanger, doubler and vibrato | None |
+| **Beleth Phaser** | Two to twelve stages | None |
+| **Beleth Tremolo** | Tremolo, auto-pan and rhythmic gate | None |
+
+### Pitch and spectrum
+
+| Plugin | What it does | Added latency |
+| --- | --- | --- |
+| **Beleth Tune** | Tuner, and pitch correction for one voice | None as a tuner, 7 to 18 ms when correcting |
+| **Beleth Pitch** | Pitch shifter with two voices, can keep the vowels | 21, 43 or 85 ms, your choice |
+| **Beleth Spectral** | Removes noise and resonances, frequency by frequency | 21, 43 or 85 ms, your choice |
+| **Beleth Vocoder** | Makes a synth, noise or the sidechain talk | None |
+
+These have to hear a whole wave, or several, before they can work on it. That is where the latency comes from.
+
+### Instruments
+
+| Plugin | What it does |
+| --- | --- |
+| **Beleth Synth** | Small polyphonic synthesiser |
+| **Beleth Sampler** | Plays one recording across the keyboard, six sounds included, loads WAV, AIFF and FLAC |
+| **Beleth Drums** | Drum kit made from oscillators and noise, on the General MIDI keys |
+
+### Tools
+
+| Plugin | What it does | Added latency |
+| --- | --- | --- |
+| **Beleth Meter** | Loudness, true peak and stereo correlation | None |
+| **Beleth Tone** | Test tones, noise and sweeps at exact levels | None |
+| **Beleth Trigger** | Turns the hits in a recording into MIDI notes | None |
+| **Beleth Surround** | Surround panner for stereo sounds, up to 7.1.4 | None |
+| **Beleth Network** | Sends audio to other computers on the local network ([how](docs/network.md)) | None when sending, your buffer when receiving |
 
 ### MIDI
 
@@ -40,7 +78,7 @@ of tools everywhere. Every plugin here is an original implementation with its ow
 They are made to be chained. Chord followed by Notes gives chords that always fit the key; Steps before Chord gives a
 rhythm. Notes always end when they should, whatever you change while a key is down.
 
-What comes next is in the [roadmap](ROADMAP.md).
+There is a [picture of every window](docs/images). What comes next is in the [roadmap](ROADMAP.md).
 
 ## Formats
 
@@ -87,6 +125,14 @@ Every plugin comes with a few presets for common jobs, each with a line saying w
 - **Ableton Live, Cubase, Studio One**: these only take VST3 plugins with MIDI output as instruments. Load the MIDI plugin
   on one track and the instrument on another, then choose the first track as the MIDI input of the second.
 
+Two audio effects use notes as well. **Trigger** sends them: choose its track as the MIDI input of the instrument to play.
+**Vocoder** can receive them: send a MIDI track to it, and play the chords the voice should sing.
+
+### Surround
+
+**Beleth Surround** follows the track it is on. Set the track to 5.1, 7.1 or 7.1.4 first, then add the plugin. On a stereo
+track it still pans, between the two speakers you have.
+
 ### In Ableton Live
 
 Live opens plugin windows separately and never draws them in the device chain. Its own panel does show every control of
@@ -115,4 +161,6 @@ plugin.
 ## Licence
 
 The code is [MIT](LICENSE): use it for anything, including commercial work. The bundled impulse responses are CC BY 4.0, by
-the authors [credited here](resources/ir/README.md). Everything else we rely on is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+the authors [credited here](resources/ir/README.md). The sounds in the sampler are in the public domain, thanks to
+[Versilian Studios](resources/samples/README.md). Everything else we rely on is listed in
+[THIRD_PARTY.md](THIRD_PARTY.md).

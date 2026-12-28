@@ -12,6 +12,7 @@ Our own code is under the [MIT licence](LICENSE). Release packages also contain:
 | [stb_truetype](https://github.com/nothings/stb) | Drawing text | Public domain or MIT |
 | [Inter](https://github.com/rsms/inter) 4.1, reduced to the characters we use | Interface font | [SIL OFL 1.1](third_party/inter/LICENSE.txt) |
 | Impulse responses | Beleth Convolver | CC BY 4.0, see [credits](resources/ir/README.md) |
+| Six notes from VSCO 2: Community Edition | Beleth Sampler | CC0 1.0, see [credits](resources/samples/README.md) |
 
 Only used while building or testing: CPM.cmake (MIT) and stb_image_write (public domain or MIT).
 

@@ -10,7 +10,8 @@ This project must stay legal for everyone who uses it. So, for any plugin we tak
 - **Do** write the processing from published sources (papers, books, standards) and name them in a comment.
 - Code from another open source project is welcome only if its licence allows it in an MIT project. Keep its notice and add
   it to [THIRD_PARTY.md](THIRD_PARTY.md).
-- Audio files need a licence that clearly allows redistribution. See [resources/ir](resources/ir/README.md).
+- Audio files need a licence that clearly allows redistribution. See [resources/ir](resources/ir/README.md)
+  and [resources/samples](resources/samples/README.md).
 
 If you have seen the private source of a commercial plugin, please work on a different one here.
 

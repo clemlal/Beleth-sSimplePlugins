@@ -38,6 +38,8 @@ include(cmake/BelethPlugin.cmake)
 add_library(beleth-warnings INTERFACE)
 if(MSVC)
   target_compile_options(beleth-warnings INTERFACE /W4 /utf-8 $<$<BOOL:${BELETH_WARNINGS_AS_ERRORS}>:/WX>)
+  # Otherwise standard functions such as getenv and sscanf are reported as unsafe.
+  target_compile_definitions(beleth-warnings INTERFACE _CRT_SECURE_NO_WARNINGS)
 else()
   target_compile_options(beleth-warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion
                                                    $<$<BOOL:${BELETH_WARNINGS_AS_ERRORS}>:-Werror>)
