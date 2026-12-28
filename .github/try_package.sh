@@ -13,8 +13,10 @@ tools=$(mktemp -d)
 fetch() {  # <address> <folder>
   mkdir -p "$tools/$2"
   curl -sSfL --retry 3 -o "$tools/$2.zip" "$1"
-  unzip -q "$tools/$2.zip" -d "$tools/$2"
-  for archive in "$tools/$2"/*.tar.gz; do [ ! -f "$archive" ] || tar -xzf "$archive" -C "$tools/$2"; done
+  # CMake unpacks everything, and is there on every system. Windows has no unzip.
+  (cd "$tools/$2" && cmake -E tar xf "../$2.zip" && for archive in *.tar.gz; do
+    [ ! -f "$archive" ] || cmake -E tar xf "$archive"
+  done)
 }
 
 case "$RUNNER_OS" in
@@ -76,8 +78,9 @@ check() {
   if "$@" > "$log" 2>&1; then echo "ok      $name"; else echo "FAILED  $name"; tail -40 "$log"; return 1; fi
 }
 export -f check
+failed=no  # After a failure, go on: one run shows everything there is to see.
 find "$clap_folder" "$vst3_folder" -mindepth 1 -maxdepth 1 -name 'Beleth *' -print0 |
-  xargs -0 -n 1 -P 4 bash -c 'check "$0"'
+  xargs -0 -n 1 -P 4 bash -c 'check "$0"' || failed=yes
 
 if [ "$RUNNER_OS" = macOS ]; then
   killall -9 AudioComponentRegistrar 2> /dev/null || true  # Finds new Audio Units at once.
@@ -90,11 +93,13 @@ if [ "$RUNNER_OS" = macOS ]; then
   [ "$found" -eq "$expected" ] || { echo "macOS lists $found instead of $expected Audio Units" >&2; exit 1; }
   while read -r type code maker _; do
     auval -v "$type" "$code" "$maker" > "$LOGS/$code.txt" 2>&1 < /dev/null ||
-      { echo "FAILED  $type $code"; tail -40 "$LOGS/$code.txt"; exit 1; }
+      { echo "FAILED  $type $code"; tail -40 "$LOGS/$code.txt"; failed=yes; }
   done < "$tools/units"
-  echo "Apple's validation passed for $found Audio Units."
+  echo "Apple's validation ran for $((found)) Audio Units."
 fi
 
 remove_it
 must_have 0
 echo "Removed."
+[ $failed = no ] || { echo "Some checks failed: look for FAILED above." >&2; exit 1; }
+echo "Every check passed."
