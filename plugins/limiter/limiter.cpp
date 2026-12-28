@@ -89,6 +89,22 @@ const PluginInfo& info() {
             choice(kLookahead, "lookahead", "Lookahead", {"0.5 ms", "1 ms", "2 ms", "5 ms"}, 1),
             toggle(kTruePeak, "true_peak", "True peak", false),
         };
+        // True peak is on wherever the result gets encoded, because lossy codecs and converters rebuild the wave
+        // between samples. -1 dBTP is the maximum of EBU R 128; louder masters overshoot more in codecs, hence -2.
+        p.presets = {
+            {"Streaming master",
+             "-1 dB true peak, the usual limit for music services",
+             {{"gain", 3}, {"ceiling", -1}, {"release", 100}, {"lookahead", "2 ms"}, {"true_peak", true}}},
+            {"Loud master",
+             "More gain, and room for lossy encoding to overshoot",
+             {{"gain", 7}, {"ceiling", -2}, {"release", 60}, {"lookahead", "5 ms"}, {"true_peak", true}}},
+            {"Drum peaks",
+             "Shaves short peaks and recovers before the next hit",
+             {{"gain", 4}, {"ceiling", -3}, {"release", 15}, {"lookahead", "0.5 ms"}}},
+            {"Safety net",
+             "Does nothing until something goes wrong",
+             {{"ceiling", -1}, {"release", 200}, {"lookahead", "1 ms"}}},
+        };
         p.createProcessor = [](ParamStore& s, Telemetry& t) { return std::make_unique<LimiterProcessor>(s, t); };
         p.createGraph = [] { return std::make_unique<HistoryGraph>(static_cast<int>(kCeiling)); };
         return p;

@@ -342,6 +342,55 @@ const PluginInfo& info() {
             }
         }
         p.params.push_back(decibels(kOutput, "output", "Output gain", -24.0, 24.0, 0.0));
+        // Starting points: move the frequencies until they sit on the recording's own problem.
+        const auto band = [](int number, const char* type, double hz, double gain, double q) {
+            const std::string b = "band" + std::to_string(number);
+            return std::vector<Setting>{
+                {b + "_on", true}, {b + "_type", type}, {b + "_freq", hz}, {b + "_gain", gain}, {b + "_q", q}};
+        };
+        const auto curve = [](std::initializer_list<std::vector<Setting>> bands) {
+            std::vector<Setting> all;
+            for (const std::vector<Setting>& b : bands) all.insert(all.end(), b.begin(), b.end());
+            return all;
+        };
+        // Q grows with the frequency, so every notch removes about the same few Hz.
+        const auto hum = [&band](double mains) {
+            std::vector<Setting> all;
+            for (int n = 1; n <= static_cast<int>(kBands); ++n)
+                for (const Setting& s : band(n, "Notch", mains * n, 0.0, std::min(30.0, 12.0 * n))) all.push_back(s);
+            return all;
+        };
+        constexpr double kFlat = 0.71;  // Butterworth: the steepest cut without a bump.
+        p.presets = {
+            {"Voice", "Less rumble and boxiness, more clarity and air",
+             curve({band(1, "Low cut 12 dB/oct", 80, 0, kFlat), band(3, "Bell", 300, -3, 1.2),
+                    band(5, "Bell", 3500, 2, 0.8), band(7, "High shelf", 10000, 2, kFlat)})},
+            {"Kick", "Weight at 60 Hz, less cardboard, more beater",
+             curve({band(1, "Low cut 12 dB/oct", 30, 0, kFlat), band(2, "Bell", 60, 3, 1.0),
+                    band(3, "Bell", 350, -5, 1.2), band(6, "Bell", 4000, 3, 1.0)})},
+            {"Snare", "Body at 200 Hz, less ring, more crack",
+             curve({band(1, "Low cut 12 dB/oct", 90, 0, kFlat), band(3, "Bell", 200, 2.5, 1.0),
+                    band(4, "Bell", 550, -3, 2.0), band(6, "Bell", 5000, 3, 0.8)})},
+            {"Bass", "Cleaner lows, plus harmonics that small speakers can play",
+             curve({band(1, "Low cut 24 dB/oct", 30, 0, kFlat), band(2, "Bell", 80, 2, 0.9),
+                    band(3, "Bell", 250, -3, 1.2), band(4, "Bell", 900, 2.5, 1.0)})},
+            {"Acoustic guitar", "Tames the body resonance and opens the strings",
+             curve({band(1, "Low cut 12 dB/oct", 90, 0, kFlat), band(3, "Bell", 200, -3, 1.4),
+                    band(7, "High shelf", 9000, 2, kFlat)})},
+            {"Electric guitar", "Leaves the bass to the bass and removes fizz",
+             curve({band(1, "Low cut 12 dB/oct", 100, 0, kFlat), band(4, "Bell", 450, -2, 1.0),
+                    band(5, "Bell", 2000, 1.5, 0.9), band(8, "High cut 12 dB/oct", 8000, 0, kFlat)})},
+            {"Master, light touch", "One dB of weight and air, and nothing below 25 Hz",
+             curve({band(1, "Low cut 12 dB/oct", 25, 0, kFlat), band(2, "Low shelf", 90, 1, kFlat),
+                    band(7, "High shelf", 10000, 1, kFlat)})},
+            {"Reverb send", "In front of a reverb: no mud below, no hiss above",
+             curve({band(1, "Low cut 12 dB/oct", 600, 0, kFlat), band(8, "High cut 12 dB/oct", 8000, 0, kFlat)})},
+            {"Telephone", "The 300 to 3400 Hz band of an analogue phone line",
+             curve({band(1, "Low cut 24 dB/oct", 300, 0, kFlat), band(5, "Bell", 1800, 4, 1.0),
+                    band(8, "High cut 24 dB/oct", 3400, 0, kFlat)})},
+            {"Hum, 50 Hz mains", "Narrow notches on the hum and its overtones (Europe, Asia)", hum(50.0)},
+            {"Hum, 60 Hz mains", "Narrow notches on the hum and its overtones (Americas)", hum(60.0)},
+        };
         p.createProcessor = [](ParamStore& s, Telemetry& t) { return std::make_unique<EqProcessor>(s, t); };
         p.createGraph = [] { return std::make_unique<EqGraph>(); };
         return p;

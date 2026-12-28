@@ -142,12 +142,13 @@ public:
                 }
                 if (v.stage == Voice::Stage::Off) break;
 
+                // All four waves start rising from zero phase, so mixing them adds up instead of cancelling.
                 double sample = 0.0;
                 if (sine > 0.0f) sample += static_cast<double>(sine) * std::sin(2.0 * kPi * v.phase);
                 if (triangle > 0.0f)
-                    sample += static_cast<double>(triangle) *
-                              (1.0 - 4.0 * std::fabs(std::fmod(v.phase + 0.25, 1.0) - 0.5)) * -1.0;
-                if (saw > 0.0f) sample += static_cast<double>(saw) * (2.0 * v.phase - 1.0 - polyBlep(v.phase, step));
+                    sample +=
+                        static_cast<double>(triangle) * (1.0 - 4.0 * std::fabs(std::fmod(v.phase + 0.25, 1.0) - 0.5));
+                if (saw > 0.0f) sample += static_cast<double>(saw) * (1.0 - 2.0 * v.phase + polyBlep(v.phase, step));
                 if (square > 0.0f) {
                     double p = v.phase - width;
                     if (p < 0.0) p += 1.0;
@@ -201,6 +202,59 @@ const PluginInfo& info() {
             level(kVolume, "volume", "Volume", -60.0, 12.0, 0.0),
         };
         p.params[5].scale = Scale::Stepped;
+        p.presets = {
+            {"Sub bass",
+             "A sine one octave down, to put under another bass",
+             {{"octave", -1}, {"attack", 5}, {"sustain", 0}, {"release", 60}}},
+            {"Square bass",
+             "Odd harmonics, so it is heard on small speakers too",
+             {{"square", -6},
+              {"octave", -1},
+              {"attack", 1},
+              {"decay", 350},
+              {"sustain", -10},
+              {"release", 60},
+              {"volume", -3}}},
+            {"Pluck",
+             "No sustain: the decay is the whole sound",
+             {{"triangle", 0},
+              {"sine", -60},
+              {"square", -18},
+              {"attack", 0.5},
+              {"decay", 450},
+              {"sustain", -60},
+              {"release", 250}}},
+            {"Soft pad",
+             "Slow in and slow out, for held chords",
+             {{"triangle", -3},
+              {"sine", -6},
+              {"saw", -20},
+              {"attack", 700},
+              {"decay", 2000},
+              {"sustain", -3},
+              {"release", 1500},
+              {"volume", -4}}},
+            {"Saw lead",
+             "Every harmonic, with a short glide between notes",
+             {{"sine", -60},
+              {"saw", 0},
+              {"square", -12},
+              {"glide", 45},
+              {"attack", 3},
+              {"sustain", -2},
+              {"release", 120},
+              {"volume", -5}}},
+            {"Game console",
+             "The 25 % pulse wave of early sound chips",
+             {{"sine", -60},
+              {"square", 0},
+              {"pulse_width", 25},
+              {"attack", 0.5},
+              {"decay", 200},
+              {"sustain", -8},
+              {"release", 30},
+              {"volume", -6}}},
+        };
         p.createProcessor = [](ParamStore& s, Telemetry& t) { return std::make_unique<SynthProcessor>(s, t); };
         p.createGraph = [] {
             return std::make_unique<LevelGraph>(std::vector<std::pair<std::string, size_t>>{{"Left", 0}, {"Right", 1}});

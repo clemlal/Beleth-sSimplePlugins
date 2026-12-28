@@ -79,6 +79,13 @@ const PluginInfo& info() {
             toggle(kInvertRight, "invert_right", "Invert right", false),
             toggle(kSwap, "swap", "Swap sides", false),
         };
+        p.presets = {
+            {"Mono check", "Hear what a phone or a club system will play", {{"width", 0}}},
+            {"Flip one side", "For a stereo pair with one cable wired backwards", {{"invert_right", true}}},
+            {"Swap sides", "Drums from the audience's view instead of the drummer's", {{"swap", true}}},
+            {"Narrower", "Leaves the edges of the mix free for other tracks", {{"width", 60}}},
+            {"Wider", "Gentle on purpose; check the result in mono", {{"width", 135}}},
+        };
         p.createProcessor = [](ParamStore& s, Telemetry& t) { return std::make_unique<TrimProcessor>(s, t); };
         p.createGraph = [] {
             return std::make_unique<LevelGraph>(std::vector<std::pair<std::string, size_t>>{{"Left", 0}, {"Right", 1}});

@@ -212,6 +212,65 @@ const PluginInfo& info() {
         p.params.push_back(level(kWet, "wet", "Wet", -60.0, 6.0, -8.0));
         p.params.push_back(hertz(kLowCut, "low_cut", "Low cut", 20.0, 2000.0, 20.0));
         p.params.push_back(hertz(kHighCut, "high_cut", "High cut", 500.0, 20000.0, 20000.0));
+        // Repeats lose treble and bass like they do in air and on tape, which keeps them behind the original.
+        const auto bounce = [](const std::string& tap, const char* note, double levelDb, double pan) {
+            return std::vector<Setting>{{tap + "_on", true},    {tap + "_sync", "Notes"},  {tap + "_note", note},
+                                        {tap + "_feedback", 0}, {tap + "_level", levelDb}, {tap + "_pan", pan}};
+        };
+        std::vector<Setting> pingPong = {{"wet", -7}, {"low_cut", 200}, {"high_cut", 6000}};
+        for (const auto& tap : {bounce("tap1", "1/8", 0, -80), bounce("tap2", "1/4", -5, 80),
+                                bounce("tap3", "1/4 D", -10, -80), bounce("tap4", "1/2", -15, 80)})
+            pingPong.insert(pingPong.end(), tap.begin(), tap.end());
+        p.presets = {
+            {"Slapback",
+             "One repeat after 110 ms: size without a tail",
+             {{"tap1_time", 110}, {"tap1_feedback", 0}, {"wet", -9}, {"low_cut", 150}, {"high_cut", 5000}}},
+            {"Doubler",
+             "Two repeats under 35 ms, heard as width instead of echo",
+             {{"tap1_time", 17},
+              {"tap1_feedback", 0},
+              {"tap1_pan", -100},
+              {"tap2_on", true},
+              {"tap2_time", 26},
+              {"tap2_feedback", 0},
+              {"tap2_pan", 100},
+              {"wet", -6},
+              {"low_cut", 200}}},
+            {"Quarter notes",
+             "Falls on the beat, so it hides behind the rhythm",
+             {{"tap1_sync", "Notes"},
+              {"tap1_note", "1/4"},
+              {"tap1_feedback", 35},
+              {"wet", -12},
+              {"low_cut", 200},
+              {"high_cut", 4500}}},
+            {"Dotted eighths",
+             "Falls between the beats, so it adds movement",
+             {{"tap1_sync", "Notes"},
+              {"tap1_note", "1/8 D"},
+              {"tap1_feedback", 35},
+              {"wet", -9},
+              {"low_cut", 200},
+              {"high_cut", 5000}}},
+            {"Ping-pong", "Eighths that jump from side to side", pingPong},
+            {"Dub",
+             "High feedback, darker on every repeat",
+             {{"tap1_sync", "Notes"},
+              {"tap1_note", "1/4 D"},
+              {"tap1_feedback", 72},
+              {"wet", -8},
+              {"low_cut", 300},
+              {"high_cut", 2200}}},
+            {"Quarter notes on a send",
+             "No dry sound, for an effects bus",
+             {{"tap1_sync", "Notes"},
+              {"tap1_note", "1/4"},
+              {"tap1_feedback", 35},
+              {"dry", -60},
+              {"wet", 0},
+              {"low_cut", 200},
+              {"high_cut", 4500}}},
+        };
         p.createProcessor = [](ParamStore& s, Telemetry& t) { return std::make_unique<EchoProcessor>(s, t); };
         p.createGraph = [] { return std::make_unique<EchoGraph>(); };
         return p;

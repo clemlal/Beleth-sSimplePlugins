@@ -239,6 +239,69 @@ const PluginInfo& info() {
         p.params.push_back(hertz(kHighMid, "crossover_3", "Crossover 3", 20.0, 20000.0, 5000.0));
         p.params.push_back(decibels(kKnee, "knee", "Knee", 0.0, 24.0, 6.0));
         p.params.push_back(decibels(kOutput, "output", "Output gain", -24.0, 24.0, 0.0));
+        // Bands that a preset does not need are switched off, so they pass through untouched.
+        const auto only = [names = std::vector<std::string>{"low_", "lowmid_", "highmid_", "high_"}](
+                              const std::string& used, std::vector<Setting> settings) {
+            for (const std::string& name : names)
+                if (name != used) settings.push_back({name + "compress", false});
+            return settings;
+        };
+        p.presets = {
+            {"Master glue",
+             "Low ratios everywhere: one or two dB in each band",
+             {{"low_threshold", -16},
+              {"low_ratio", 2},
+              {"low_attack", 40},
+              {"low_release", 250},
+              {"lowmid_threshold", -18},
+              {"lowmid_ratio", 1.6},
+              {"lowmid_attack", 25},
+              {"lowmid_release", 180},
+              {"highmid_threshold", -22},
+              {"highmid_ratio", 1.6},
+              {"highmid_attack", 15},
+              {"highmid_release", 120},
+              {"high_threshold", -28},
+              {"high_ratio", 1.6},
+              {"high_attack", 8},
+              {"high_release", 90},
+              {"knee", 10}}},
+            {"De-esser", "Only turns down what lies above 5.5 kHz",
+             only("high_", {{"high_threshold", -30},
+                            {"high_ratio", 4},
+                            {"high_attack", 0.5},
+                            {"high_release", 50},
+                            {"crossover_3", 5500}})},
+            {"Tight bass", "Evens out boomy notes below 150 Hz, nothing else",
+             only("low_", {{"low_threshold", -26},
+                           {"low_ratio", 4},
+                           {"low_attack", 30},
+                           {"low_release", 200},
+                           {"crossover_1", 150}})},
+            {"Less harsh", "Holds back 2 to 5 kHz, where ears are most sensitive",
+             only("highmid_", {{"highmid_threshold", -32},
+                               {"highmid_ratio", 3},
+                               {"highmid_attack", 4},
+                               {"highmid_release", 80},
+                               {"crossover_2", 2000},
+                               {"crossover_3", 5000}})},
+            {"Speech",
+             "Steady voice for podcasts and video",
+             {{"low_threshold", -22},
+              {"low_ratio", 3},
+              {"lowmid_threshold", -22},
+              {"lowmid_ratio", 3},
+              {"highmid_threshold", -26},
+              {"highmid_ratio", 3},
+              {"high_threshold", -32},
+              {"high_ratio", 4},
+              {"high_attack", 1},
+              {"high_release", 60},
+              {"crossover_1", 150},
+              {"crossover_2", 900},
+              {"crossover_3", 5000},
+              {"output", 4}}},
+        };
         p.createProcessor = [](ParamStore& s, Telemetry& t) { return std::make_unique<MultibandProcessor>(s, t); };
         p.createGraph = [] { return std::make_unique<MultibandGraph>(); };
         return p;

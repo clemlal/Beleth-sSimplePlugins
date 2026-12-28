@@ -288,6 +288,29 @@ const PluginInfo& info() {
             level(kDry, "dry", "Dry", -60.0, 6.0, 0.0),
             level(kWet, "wet", "Wet", -60.0, 6.0, -12.0),
         };
+        p.presets = {
+            {"Natural room",
+             "A real living space around a dry recording",
+             {{"impulse", "Drawing room"}, {"low_cut", 100}, {"wet", -12}}},
+            {"Small venue",
+             "A band in a club; the short gap keeps the front clear",
+             {{"impulse", "Club hall"}, {"predelay", 12}, {"low_cut", 150}, {"high_cut", 10000}, {"wet", -13}}},
+            {"Choir in church",
+             "Large and slow, for voices, strings and organ",
+             {{"impulse", "Church"}, {"predelay", 20}, {"low_cut", 120}, {"wet", -10}}},
+            {"Big drums",
+             "A huge hall cut short, so the groove stays readable",
+             {{"impulse", "Covered dock"}, {"length", 35}, {"low_cut", 120}, {"wet", -10}}},
+            {"Concrete tunnel",
+             "Dark and close, for sound design",
+             {{"impulse", "Air raid shelter"}, {"low_cut", 80}, {"wet", -8}}},
+            {"Guitar amp spring",
+             "Spring reverb with the narrow range of an old amplifier",
+             {{"impulse", "Spring"}, {"low_cut", 180}, {"high_cut", 5000}, {"wet", -11}}},
+            {"Church on a send",
+             "No dry sound, for an effects bus",
+             {{"impulse", "Church"}, {"predelay", 20}, {"low_cut", 200}, {"dry", -60}, {"wet", 0}}},
+        };
         p.createProcessor = [](ParamStore& s, Telemetry& t) { return std::make_unique<ConvolverProcessor>(s, t); };
         p.createGraph = [] { return std::make_unique<ImpulseGraph>(); };
         return p;
